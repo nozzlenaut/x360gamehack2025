@@ -12,12 +12,13 @@ namespace X360GameHack
         [STAThread]
         static void Main()
         {
-            new AntiAdmin().EnforceNonAdmin();     // never run elevated: tools we launch inherit our rights
-
-            // "X360GameHack.exe cli <command> ...": no window - one JSON answer on standard output (for scripts and AI agents)
+            // Synthetic local fixtures only; CI may run elevated. All interactive/external-tool paths still enforce non-admin.
             string[] args = Environment.GetCommandLineArgs();
             if (args.Length > 1 && args[1] == "--bench-selftest")
                 Environment.Exit(ConsoleBenchCore.SelfTest());
+            new AntiAdmin().EnforceNonAdmin();     // never run elevated: tools we launch inherit our rights
+
+            // "X360GameHack.exe cli <command> ...": no window - one JSON answer on standard output (for scripts and AI agents)
             // the update helper (a copy of this program in the user's Updates folder): applies a checked download
             if (args.Length > 1 && args[1] == "--apply-update")
             {

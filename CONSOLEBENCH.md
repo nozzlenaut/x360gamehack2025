@@ -9,10 +9,10 @@ This preview extends X360GameHack's .NET Framework 4.8.1 WinForms shell rather t
 - Android authorized ADB device list, properties, battery, disk, installed apps, bounded recent logcat, explicit APK install and shared-storage folder pull to a unique destination. No app-private save access promised.
 - Existing Xbox functionality and shared FTP browser preserved. Use the actual server port shown by the console (GoldHEN often 2121).
 - External tool launchers remember user-selected executables. No external binaries downloaded or copied from other projects by this change.
-- Upstream automatic updates and launch counter are disabled in the main window. Existing Xbox settings, binary name and licensing code remain; third-party Xbox features may still access their own services. Do not install over a working upstream copy.
+- Upstream automatic updates and launch counter are disabled in the main window. Settings are stored separately under %AppData%/ConsoleBench; existing Xbox binary name and licensing code remain; third-party Xbox features may still access their own services. Do not install over a working upstream copy.
 
 ## Not native yet
-PS4 full validation, extraction, merging, remote package installation and shadPS4 management are delegated to PS4 PKG Tool; Switch advanced package functions to Switch Library Manager; emulator / compression tooling is external. No automatic conversions, multi-device sync, update/DLC download, Google Sheets connection, or new MCP commands in this preview. Xbox One/Series is Dev Mode documentation and diagnostics only; no retail backup installer.
+PS4 detailed inspection, validation and extraction are integrated batch actions via the user-installed OrbisPkgTool CLI. Merging, remote package installation and shadPS4 management remain delegated to PS4 PKG Tool; Switch advanced package functions to Switch Library Manager; emulator / compression tooling is external. Batch CHD (CD and DVD), RVZ conversion and verification are available via user-installed chdman and DolphinTool, with fresh destination folders and no source deletion. No multi-device sync, update/DLC download, Google Sheets connection, or new MCP commands in this preview. Xbox One/Series is Dev Mode documentation and diagnostics only; no retail backup installer.
 
 ## Build
 Visual Studio with .NET desktop workload and .NET Framework 4.8.1 targeting pack. GitHub Actions compiles and runs synthetic fixtures (PS4 header, truncated file, SHA-256, scan, CSV, command quoting, SFO and bounds checks). The CI artifact is a compiled preview, not the full upstream payload or installer. Existing physical-drive helper requires the upstream protected installer setup; don't use raw-drive writes from this preview. See upstream TESTING.md for original feature status.
@@ -20,6 +20,9 @@ Visual Studio with .NET desktop workload and .NET Framework 4.8.1 targeting pack
 ## References
 - PS4 package layout: https://www.psdevwiki.com/ps4/PKG_files
 - Advanced package app: https://github.com/pearlxcore/PS4PKGTool
+- Package CLI: https://github.com/pearlxcore/OrbisPkgTool
+- CHD: https://docs.mamedev.org/tools/chdman.html
+- RVZ: https://github.com/dolphin-emu/dolphin/blob/master/Readme.md
 - Android ADB: https://developer.android.com/tools/adb
 - Existing Xbox code: https://github.com/IcyModz420/X360GameHack2025
 

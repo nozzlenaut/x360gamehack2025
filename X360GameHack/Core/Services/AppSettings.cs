@@ -68,7 +68,7 @@ namespace X360GameHack.Core.Services
     public sealed class AppSettings
     {
         private static readonly string Dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "X360GameHack");
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ConsoleBench");
         private static readonly string FilePath = Path.Combine(Dir, "settings.json");
 
         public static AppSettings Current { get; private set; } = new AppSettings();

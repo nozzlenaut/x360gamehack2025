@@ -47,6 +47,39 @@ namespace X360GameHack.UI.Pages
             }), Btn("Project / download", Glyph.Globe, () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })),
             Btn("Reset path", Glyph.Clear, () => { AppSettings.Current.BenchTools?.Remove(name); AppSettings.Save(); }));
         }
+        private bool externalBusy;
+        protected void ExternalBatch(string tool, string title, string filter, Func<string,string[]> arguments, string outputExtension = null, bool outputFolder = false)
+        {
+            if(externalBusy){Dlg.Info("Batch","A job is already running on this page.");return;}
+            var inputs=PickFiles(title,filter); if(inputs==null||inputs.Length==0)return;
+            string exe=ToolPath(tool); if(exe==null)return;
+            string root=null;
+            if(outputExtension!=null||outputFolder){root=PickFolder("Choose destination parent; a new unique batch folder will be created");if(root==null)return;root=Path.Combine(root,"ConsoleBench-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);}
+            externalBusy=true;
+            Run(null,title,async()=>{
+                var report=new StringBuilder();
+                try{
+                    for(int i=0;i<inputs.Length;i++){
+                        string input=inputs[i];
+                        Status.Say(title+" "+(i+1)+"/"+inputs.Length);
+                        try{
+                            var args=arguments(input).ToList();
+                            if(root!=null){
+                                // Each job has its own fresh folder; no replacement of original files or earlier outputs.
+                                string job=Path.Combine(root,(i+1).ToString("D4"));Directory.CreateDirectory(job);
+                                string dest=outputFolder?Path.Combine(job,"extracted"):Path.Combine(job,Path.GetFileNameWithoutExtension(input)+outputExtension);
+                                if(tool=="OrbisPkgTool")args.Add(dest);
+                                else {args.Add("-o");args.Add(dest);}
+                            }
+                            string output=await ConsoleBenchCore.Execute(exe,7200000,args.ToArray());
+                            report.AppendLine(input).AppendLine(output).AppendLine();
+                        }catch(Exception e){report.AppendLine(input).AppendLine("FAILED: "+e.Message);}
+                        Report(report.ToString());
+                    }
+                }finally{externalBusy=false;}
+                if(root!=null)Report(report.AppendLine("Output folder: "+root).ToString());
+            });
+        }
         protected void Ftp(Card c) => Buttons(c, Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
         protected void Links(Card c) => Buttons(c, Btn("Network / storage diagnostics", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))));
     }
@@ -115,7 +148,13 @@ namespace X360GameHack.UI.Pages
             Inventory(".pkg .sfo"); ResultCard();
             var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
             Ftp(c); Links(c);
-            var t=AddCard("Advanced package and emulator tools","Full package validation, extraction, merging and compatible network installation are provided by the external tool; not implemented natively here.");
+            var engine=AddCard("Package engine — beta","Uses a separately installed OrbisPkgTool CLI. Runs batch inspection, strict structural validation or extraction of your own compatible packages. Exit codes and output are shown; PC validation does not prove console compatibility.");
+            Buttons(engine,Btn("Batch detailed info",Glyph.Info,()=>ExternalBatch("OrbisPkgTool","Inspect PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"info",p})),
+                Btn("Batch validate",Glyph.Search,()=>ExternalBatch("OrbisPkgTool","Validate PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"validate",p})),
+                Btn("Batch extract",Glyph.Document,()=>ExternalBatch("OrbisPkgTool","Extract PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"extract",p},outputFolder:true)),
+                Btn("Get OrbisPkgTool",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://github.com/pearlxcore/OrbisPkgTool/releases"){UseShellExecute=true})),
+                Btn("Reset engine path",Glyph.Clear,()=>{AppSettings.Current.BenchTools?.Remove("OrbisPkgTool");AppSettings.Save();}));
+            var t=AddCard("Advanced package and emulator tools","Package merging, compatible network installation and shadPS4 management remain available in the external PS4 PKG Tool application.");
             Tool(t,"PS4 PKG Tool","Package management, validation and shadPS4 integration","https://github.com/pearlxcore/PS4PKGTool/releases");
             Tool(t,"shadPS4","PC emulator","https://github.com/shadps4-emu/shadPS4");
         }
@@ -130,7 +169,14 @@ namespace X360GameHack.UI.Pages
     {
         public override string Title=>"PlayStation 2 / PSP";
         public override string Subtitle=>"Disc library, compression tools and emulator shortcuts.";
-        public BenchPs2Page(){Inventory(".iso .bin .cue .chd .cso .zso .sfo");ResultCard();var c=AddCard("External tools");Tool(c,"PCSX2","PS2 emulator","https://pcsx2.net/");Tool(c,"PPSSPP","PSP emulator","https://www.ppsspp.org/");Tool(c,"OPL Manager","PS2 game library and artwork","https://oplmanager.com/");Links(c);}
+        public BenchPs2Page(){Inventory(".iso .bin .cue .chd .cso .zso .sfo");ResultCard();
+            var chd=AddCard("CHD conversion — beta","Select DVD ISO for DVD conversion, or CUE for CD conversion. Uses separately installed MAME chdman. Original images are preserved.");
+            Buttons(chd,Btn("DVD ISO to CHD",Glyph.Disc,()=>ExternalBatch("chdman","Compress DVD ISO","ISO (*.iso)|*.iso",p=>new[]{"createdvd","-i",p},".chd")),
+                Btn("CD CUE to CHD",Glyph.Disc,()=>ExternalBatch("chdman","Compress CD CUE","CUE (*.cue)|*.cue",p=>new[]{"createcd","-i",p},".chd")),
+                Btn("Verify CHDs",Glyph.Search,()=>ExternalBatch("chdman","Verify CHDs","CHD (*.chd)|*.chd",p=>new[]{"verify","-i",p})),
+                Btn("DVD CHD to ISO",Glyph.Disc,()=>ExternalBatch("chdman","Extract DVD CHD","CHD (*.chd)|*.chd",p=>new[]{"extractdvd","-i",p},".iso")),
+                Btn("Get chdman",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://www.mamedev.org/release.html"){UseShellExecute=true})));
+            var c=AddCard("External tools");Tool(c,"PCSX2","PS2 emulator","https://pcsx2.net/");Tool(c,"PPSSPP","PSP emulator","https://www.ppsspp.org/");Tool(c,"OPL Manager","PS2 game library and artwork","https://oplmanager.com/");Links(c);}
     }
     public sealed class BenchSwitchPage : BenchInventoryPage
     {
@@ -142,13 +188,18 @@ namespace X360GameHack.UI.Pages
     {
         public override string Title=>"Wii / Wii U / GameCube";
         public override string Subtitle=>"Disc inventory, emulator management and transfers.";
-        public BenchWiiPage(){Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo");ResultCard();var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");Ftp(c);Links(c);}
+        public BenchWiiPage(){Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo");ResultCard();
+            var rvz=AddCard("Wii / GameCube conversions — beta","Requires DolphinTool.exe, not the Dolphin GUI. RVZ is intended for emulator use. No scrubbing or deletion of source data.");
+            Buttons(rvz,Btn("ISO to RVZ",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert ISO to RVZ","ISO (*.iso)|*.iso",p=>new[]{"convert","-i",p,"-f","rvz","-b","131072","-c","zstd","-l","5"},".rvz")),
+                Btn("RVZ to ISO",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert RVZ to ISO","RVZ (*.rvz)|*.rvz",p=>new[]{"convert","-i",p,"-f","iso"},".iso")),
+                Btn("Verify disc images",Glyph.Search,()=>ExternalBatch("DolphinTool","Verify disc images","Images (*.iso;*.rvz;*.gcz;*.wbfs)|*.iso;*.rvz;*.gcz;*.wbfs",p=>new[]{"verify","-i",p})));
+            var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");Ftp(c);Links(c);}
     }
     public sealed class BenchRetroPage : BenchInventoryPage
     {
         public override string Title=>"Retro handhelds";
         public override string Subtitle=>"ROM inventory for SD cards, Trimui and other handhelds.";
-        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();var c=AddCard("External tools");Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
+        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();var c=AddCard("External tools");Buttons(c,Btn("CHD conversion and verification",Glyph.Disc,()=>Go(typeof(BenchPs2Page))));Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
     }
     public sealed class BenchXboxPage : BenchInventoryPage
     {
@@ -175,7 +226,9 @@ namespace X360GameHack.UI.Pages
                 Btn("Reset ADB path",Glyph.Clear,()=>{AppSettings.Current.BenchTools?.Remove("ADB");AppSettings.Save();}));
             Note(c,"Logcat and device reports may contain private information. App-private saves are not accessible on most stock Android devices.");
             Inventory(".apk .apks "+ConsoleBenchCore.AllFormats);ResultCard();
-            var t=AddCard("Screen and emulator tools");Tool(t,"scrcpy","Mirror/control an authorized Android device","https://github.com/Genymobile/scrcpy");Links(t);
+            var t=AddCard("Screen and emulator tools");Tool(t,"scrcpy","Mirror/control an authorized Android device","https://github.com/Genymobile/scrcpy");
+            Buttons(t,Btn("Mirror selected device",Glyph.Play,()=>{string s=serial.Text.Trim();if(!Regex.IsMatch(s,@"^[A-Za-z0-9_.:\-\[\]]+$")){Dlg.Warn("scrcpy","Enter a device serial.");return;}var exe=ToolPath("scrcpy");if(exe!=null)Process.Start(new ProcessStartInfo(exe,"-s "+ConsoleBenchCore.Quote(s)){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)});}));
+            Links(t);
         }
         private void Adb(bool target,int timeout,params string[] args)
         {
