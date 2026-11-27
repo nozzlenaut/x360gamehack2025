@@ -23,6 +23,7 @@ namespace X360GameHack.UI.Pages
         private FtpService _ftp;
         private bool _connecting, _reloading;
         private FtpProfile _connectedProfile;
+        private readonly TextBlock _active = new TextBlock("Not connected", Theme.Small, Theme.TextDim);
 
         public FtpPage() : base(false)
         {
@@ -51,11 +52,23 @@ namespace X360GameHack.UI.Pages
             Tip.Set(_user, "User name");
             Tip.Set(_pass, "Password");
             conn.Add(row);
+            conn.Add(_active);
             Body.Add(conn);
             Body.Add(_browser);
             Body.FillChild = _browser;
 
-            _profiles.SelectedIndexChanged += (s, e) => { if (!_reloading) LoadProfile(); };
+            _profiles.SelectedIndexChanged += (s, e) =>
+            {
+                if (_reloading) return;
+                if (_connecting || Status.IsBusy)
+                {
+                    _reloading = true;
+                    try { _profiles.SelectedIndex = Math.Min(AppSettings.Current.SelectedFtpProfile, _profiles.Items.Count - 1); }
+                    finally { _reloading = false; }
+                    return;
+                }
+                LoadProfile();
+            };
             _host.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Connect(); } };
             ReloadProfiles();
             _browser.Detach();
@@ -77,7 +90,7 @@ namespace X360GameHack.UI.Pages
         private void LoadProfile()
         {
             if (!(_profiles.SelectedItem is FtpProfile p)) return;
-            if (_connectedProfile != null && !ReferenceEquals(_connectedProfile, p) && !Status.IsBusy) Disconnect();
+            if (_ftp != null && !ReferenceEquals(_connectedProfile, p) && !Status.IsBusy) Disconnect();
             _host.Text = p.Host;
             _port.Text = p.Port.ToString();
             _user.Text = p.User;
@@ -124,7 +137,9 @@ namespace X360GameHack.UI.Pages
             Disconnect();
             string name = Dlg.Input("New FTP profile", "Name for this console (e.g. 'RGH Slim', 'Original Xbox', 'PS4')", "Console " + (_profiles.Items.Count + 1));
             if (string.IsNullOrWhiteSpace(name)) return;
-            AppSettings.Current.FtpProfiles.Add(FromFields(name.Trim()));
+            var fresh = FromFields(name.Trim());
+            fresh.ConsoleType = "Other"; fresh.GamesPath = ""; fresh.SavesPath = "";
+            AppSettings.Current.FtpProfiles.Add(fresh);
             AppSettings.Save();
             ReloadProfiles();
             _profiles.SelectedIndex = _profiles.Items.Count - 1;
@@ -168,6 +183,8 @@ namespace X360GameHack.UI.Pages
         {
             if (_connecting || Status.IsBusy) return;
             _ftp = null; _connectedProfile = null;
+            _active.Text = "Not connected";
+            _browser.DetachedDetail = "Select a saved device and connect.";
             _browser.Detach();
             _browser.SetPlaces();
             _browser.DetachedDetail = "Select a saved device and connect.";
@@ -191,6 +208,7 @@ namespace X360GameHack.UI.Pages
                     var root = await client.ListAsync("/");
                     _ftp = client;
                     _connectedProfile = selected;
+                    _active.Text = "Connected: " + p.Name + " [" + p.ConsoleType + "] — " + p.Host + ":" + p.Port;
                     Log.Success("FTP connected to " + p.Name + " at " + p.Host + " (" + root.Count + " item(s) in /).");
                     var places = new System.Collections.Generic.List<(string Label,string Glyph,string Path)> { ("Root",Glyph.Folder,"/") };
                     if (!string.IsNullOrWhiteSpace(p.GamesPath)) places.Add(("Games",Glyph.Game,p.GamesPath));
