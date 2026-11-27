@@ -11,6 +11,9 @@ namespace X360GameHack.Core.Services
     {
         public string Name { get; set; } = "Xbox 360";
         public string Host { get; set; } = "";
+        public string ConsoleType { get; set; } = "Other";
+        public string GamesPath { get; set; } = "";
+        public string SavesPath { get; set; } = "";
         public int Port { get; set; } = 21;
         public string User { get; set; } = "xbox";
 
@@ -32,7 +35,7 @@ namespace X360GameHack.Core.Services
             set { if (!string.IsNullOrEmpty(value)) Password = value; }
         }
         public bool Passive { get; set; } = true;
-        public override string ToString() => string.IsNullOrWhiteSpace(Name) ? Host : Name + "  (" + Host + ")";
+        public override string ToString() => string.IsNullOrWhiteSpace(Name) ? Host : Name + "  [" + ConsoleType + "]  (" + Host + ")";
     }
 
     /// <summary>Windows DPAPI (CurrentUser) helpers for secrets stored in settings.</summary>

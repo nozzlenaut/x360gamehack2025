@@ -10,7 +10,7 @@ namespace X360GameHack.UI.Pages
     public sealed class SettingsPage : PageBase
     {
         public override string Title => "Settings";
-        public override string Subtitle => "Saved automatically to %AppData%\\X360GameHack\\settings.json.";
+        public override string Subtitle => "Saved automatically to %AppData%\\ConsoleBench\\settings.json.";
         public override string PageGlyph => Glyph.Settings;
 
         private readonly WrapPanel _tiles = new WrapPanel { HGap = Theme.S(12), VGap = Theme.S(12) };
@@ -112,14 +112,15 @@ namespace X360GameHack.UI.Pages
                 Btn("Open tools folder", Glyph.FolderOpen, () => Tools.OpenFolder(Tools.AppDir)));
 
             // ================================================================ Network
-            var net = AddSection("Network", Glyph.Network);
+            AddPageSection("Network", Glyph.Network, new BenchNetworkPage());
+            var net = AddSection("Xbox network (advanced)", Glyph.Console);
             var ncols = AddColumns(2, 400, net);
             var xbdm = AddCard("Console (XBDM)", "Used by Neighborhood, Console and Peek Poker.", Glyph.Console, ncols);
             TextSetting(xbdm, "Console IP", () => s.XbdmIp, v => s.XbdmIp = v.Trim());
             Toggle(xbdm, "Connect to this console at startup", s.XbdmAutoConnect, v => s.XbdmAutoConnect = v);
             var other = AddCard("Other", null, Glyph.Globe, ncols);
             TextSetting(other, "XeLL IP", () => s.XellIp, v => s.XellIp = v.Trim());
-            Note(other, s.FtpProfiles.Count + " FTP profile(s) are saved (manage them on the FTP page). Their passwords are encrypted for your Windows account only.");
+            Note(other, s.FtpProfiles.Count + " FTP profile(s) are saved (manage them on Network). Their passwords are encrypted for your Windows account only.");
             Buttons(other, Btn("Forget saved FTP passwords", Glyph.Clear, ForgetFtpPasswords, BtnKind.Danger));
 
             // ================================================================ Privacy & data

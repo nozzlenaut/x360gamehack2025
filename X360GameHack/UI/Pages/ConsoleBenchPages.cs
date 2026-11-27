@@ -82,7 +82,7 @@ namespace X360GameHack.UI.Pages
                 if(root!=null)Report(report.AppendLine("Output folder: "+root).ToString());
             });
         }
-        protected void Ftp(Card c) => Buttons(c, Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
+        protected void Ftp(Card c) => Buttons(c, Btn("Choose network device", Glyph.Network, () => Go(typeof(BenchNetworkPage))), Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
         protected void Links(Card c) => Buttons(c, Btn("Network / storage diagnostics", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))));
     }
     public sealed class BenchDashboardPage : BenchPage
@@ -98,7 +98,7 @@ namespace X360GameHack.UI.Pages
                 Btn("Android", Glyph.Usb, () => Go(typeof(BenchAndroidPage))), Btn("Retro handhelds", Glyph.Game, () => Go(typeof(BenchRetroPage))),
                 Btn("Xbox One / Series", Glyph.Console, () => Go(typeof(BenchXboxPage))));
             var shared=AddCard("Shared tools","Local inventory, checksums, diagnostics and console transfers.");
-            Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
+            Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))), Btn("Network devices", Glyph.Network, () => Go(typeof(BenchNetworkPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
             Buttons(shared,Btn("Install / manage requirements",Glyph.Download,()=>Go(typeof(BenchRequirementsPage))));
             Note(shared,"Read-only inspection by default. Optional tools can be installed from Requirements. Nothing is downloaded until you ask.");
             var guide=AddCard("What are all these Xbox tools?","Everyday tools first; low-level debugging and flashing are advanced.");
