@@ -10,7 +10,7 @@ namespace X360GameHack.UI.Pages
 {
     public sealed class HomePage : PageBase
     {
-        public override string Title => "Welcome back";
+        public override string Title => "Xbox 360 / Original Xbox";
         public override string Subtitle => "Drop a game file, disc image or package to get started.";
         public override string PageGlyph => Glyph.Home;
 
@@ -19,6 +19,7 @@ namespace X360GameHack.UI.Pages
 
         public HomePage()
         {
+            Into = AddSection("Games", Glyph.Game);
             var drop = new DropZone
             {
                 Hint = "Drop a file here or click to browse",
@@ -29,18 +30,38 @@ namespace X360GameHack.UI.Pages
             };
             drop.Click += (s, e) => MainForm.Instance.OpenWithDialog();
             drop.FilesDropped += f => MainForm.Instance.OpenDropped(f);
-            Body.Add(drop);
+            Into.Controls.Add(drop);
 
             var cols = AddColumns(3, 260);
-            Tile(cols, Glyph.Disc, "Bulk extract ISOs", "Extract many XISOs and auto-patch every XEX for RGH or devkit.", typeof(IsoPage), () => MainForm.Instance.GetPage<IsoPage>()?.ShowBulk());
-            Tile(cols, Glyph.Network, "Neighborhood", "Browse, upload and launch over XBDM with drag & drop.", typeof(NeighborhoodPage));
-            Tile(cols, Glyph.Memory, "Peek Poker", "Read, write and freeze live console memory.", typeof(PeekPokePage));
-            Tile(cols, Glyph.Usb, "Install to USB / console", "Drop GOD, XBLA, DLC, TUs and saves - they go to the right Content folder.", typeof(SetupPage));
-            Tile(cols, Glyph.Hdd, "Xbox hard drives", "Original Xbox and Xbox 360 drives: every partition, files and saves - drag files out to Windows.", typeof(DriveExplorerPage));
-            Tile(cols, Glyph.Game, "Original Xbox games", "Play them in xemu, and read or patch an XBE: Title ID, region, RAM.", typeof(XbePage));
-            Tile(cols, Glyph.Globe, "FTP", "Aurora, FSD, XeXMenu, PS3 and PS4 file transfers.", typeof(FtpPage));
-            Tile(cols, Glyph.Help, "Q & A", "Answers for patching, installing and console setup.", typeof(HelpPage));
-
+            Tile(cols, Glyph.Disc, "ISO / GOD conversion", "Extract and convert Xbox disc backups.", typeof(IsoPage));
+            Tile(cols, Glyph.Package, "Xbox packages", "Inspect packages, arcade games, DLC and content.", typeof(PackagePage));
+            Tile(cols, Glyph.Download, "Title updates", "Find and manage title updates.", typeof(TitleUpdatePage));
+            Tile(cols, Glyph.Usb, "Install to USB / console", "Organize supported Xbox content.", typeof(SetupPage));
+            Tile(cols, Glyph.Game, "Original Xbox", "Original Xbox game and XBE tools.", typeof(XbePage));
+            Tile(cols, Glyph.Play, "Xenia", "Xbox 360 PC emulation tools.", typeof(XeniaPage));
+            Into = AddSection("Files & console", Glyph.Network);
+            cols=AddColumns(3,260);
+            Tile(cols, Glyph.Network, "Neighborhood", "Browse, upload and launch over XBDM.", typeof(NeighborhoodPage));
+            Tile(cols, Glyph.Globe, "FTP", "Shared device file browser.", typeof(FtpPage));
+            Tile(cols, Glyph.Hdd, "Xbox hard drives", "Inspect Xbox drive partitions and files.", typeof(DriveExplorerPage));
+            Tile(cols, Glyph.Console, "Console information", "System information, screenshots and control.", typeof(ConsolePage));
+            Tile(cols, Glyph.Info, "Device health", "Read and log temperatures with JRPC2.", typeof(BenchHealthPage));
+            Tile(cols, Glyph.Settings, "Console setup", "Xbox-specific setup and plugins.", typeof(SetupPage));
+            Into=AddSection("Saves & profiles",Glyph.Save);
+            cols=AddColumns(3,260);
+            Tile(cols,Glyph.Save,"Saves","Manage game save packages.",typeof(SavePage));
+            Tile(cols,Glyph.Profile,"Profiles","Manage Xbox profiles.",typeof(ProfilePage));
+            Into=AddSection("Advanced",Glyph.Bug);
+            cols=AddColumns(3,260);
+            Tile(cols,Glyph.Code,"XEX tool","Inspect and modify Xbox executable files.",typeof(XexPage));
+            Tile(cols,Glyph.Edit,"Disassembler","Inspect executable instructions.",typeof(XexHackerPage));
+            Tile(cols,Glyph.Memory,"Peek Poker","Live RAM inspection and editing.",typeof(PeekPokePage));
+            Tile(cols,Glyph.Bug,"Debugger","Advanced code debugging.",typeof(DebuggerPage));
+            Tile(cols,Glyph.Flash,"Flash tools","Xbox-specific firmware utilities.",typeof(FlashToolsPage));
+            Tile(cols,Glyph.Hdd,"Flash dumps — risky","Inspect firmware backups. Incorrect writes can brick the console.",typeof(NandPage));
+            Tile(cols,Glyph.Unlock,"Mods","Existing advanced Xbox mods.",typeof(ModsPage));
+            Tile(cols,Glyph.Help,"Help","Xbox tool guidance.",typeof(HelpPage));
+            Into=AddSection("Recent & status",Glyph.Info);
             var two = AddColumns(2, 380);
             var recentCard = AddCard("Recent files", "Click to reopen.", Glyph.Library, two);
             _recent = new VStack { Spacing = Theme.S(2) };

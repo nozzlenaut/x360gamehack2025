@@ -332,6 +332,7 @@
     <Compile Include="UI\Pages\HomePage.cs" />
     <Compile Include="UI\Pages\ConsoleBenchPages.cs" />
     <Compile Include="Core\Services\ConsoleBenchCore.cs" />
+    <Compile Include="Core\Services\BenchFolderTools.cs" />
     <Compile Include="Core\Services\BenchRequirements.cs" />
     <Compile Include="UI\Pages\BenchRequirementsPage.cs" />
     <Compile Include="UI\Pages\BenchHealthPage.cs" />

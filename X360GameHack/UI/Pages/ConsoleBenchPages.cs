@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using X360GameHack.Core.Services;
+using X360GameHack.Core.Formats;
 
 namespace X360GameHack.UI.Pages
 {
@@ -82,6 +83,25 @@ namespace X360GameHack.UI.Pages
                 if(root!=null)Report(report.AppendLine("Output folder: "+root).ToString());
             });
         }
+        protected void Tab(string title,string glyph){Into=AddSection(title,glyph);}
+        protected void FinishTabs(){Into=null;ResultCard("Operation log");}
+        protected void DeviceFiles(string consoleType)
+        {
+            var card=AddCard("Device files","Select a saved "+consoleType+" device. File transfers use its configured FTP server.");
+            var picker=new XCombo{Width=Theme.S(330)};
+            Action refresh=()=>{
+                picker.Items.Clear();
+                foreach(var profile in AppSettings.Current.FtpProfiles.Where(p=>p.ConsoleType==consoleType&&!string.IsNullOrWhiteSpace(p.Host)))picker.Items.Add(profile);
+                if(picker.Items.Count>0)picker.SelectedIndex=0;
+            };
+            card.Add(picker);refresh();
+            Buttons(card,Btn("Refresh device list",Glyph.Refresh,refresh),Btn("Manage devices",Glyph.Network,()=>Go(typeof(BenchNetworkPage))),
+                Btn("Browse selected device",Glyph.FolderOpen,()=>{
+                    if(!(picker.SelectedItem is FtpProfile selected)){Dlg.Info("FTP","Add your device in Network, then refresh this list.");return;}
+                    Go(typeof(FtpPage));MainForm.Instance.GetPage<FtpPage>().OpenDevice(selected);
+                },BtnKind.Primary));
+            Links(card);
+        }
         protected void Ftp(Card c) => Buttons(c, Btn("Choose network device", Glyph.Network, () => Go(typeof(BenchNetworkPage))), Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
         protected void Links(Card c) => Buttons(c, Btn("Network / storage diagnostics", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))));
     }
@@ -109,9 +129,21 @@ namespace X360GameHack.UI.Pages
     public abstract class BenchInventoryPage : BenchPage
     {
         private List<ConsoleBenchCore.Entry> entries = new List<ConsoleBenchCore.Entry>();
+        private ListView library;
+        private XTextBox filter;
+        private TextBlock summary;
         protected void Inventory(string formats)
         {
-            var c = AddCard("Local files", "Read-only inspection and recursive library inventory. No game data is changed.");
+            var c = AddCard("Game and file library", "Search, inspect and select your local backups. Original files are not modified.");
+            filter=new XTextBox("Filter filename, title ID or format");c.Add(filter);
+            library=ListStyle.Create(("File",250),("Format",115),("ID",225),("Size",100),("Details",320),("Path",420));
+            library.Height=Theme.S(300);library.MultiSelect=true;c.Add(library);
+            summary=Note(c,"No files loaded.");
+            filter.TextChanged+=(s,e)=>FillLibrary();
+            library.DoubleClick+=(s,e)=>{var item=library.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as ConsoleBenchCore.Entry;if(item!=null)Report(item.Path+"\r\n"+item.Format+" | "+item.Id+"\r\n"+item.Detail);};
+            Buttons(c,Btn("Open selected file folder",Glyph.FolderOpen,()=>{var item=library.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as ConsoleBenchCore.Entry;if(item!=null&&File.Exists(item.Path))Process.Start(new ProcessStartInfo("explorer.exe","/select,"+ConsoleBenchCore.Quote(item.Path)){UseShellExecute=false});}),
+                Btn("Hash selected files",Glyph.Check,()=>{var selected=SelectedPaths();if(selected.Length>0)Run(null,"Hashing selection",async()=>Report(await Task.Run(()=>string.Join("\r\n",selected.Select(x=>ConsoleBenchCore.Sha256(x)+"  "+x)))));}));
+
             Buttons(c, Btn("Inspect files", Glyph.Document, () => {
                 var f = PickFiles("Choose game files"); if (f == null) return;
                 Run(null, "Inspecting files", async () => {
@@ -132,8 +164,17 @@ namespace X360GameHack.UI.Pages
                 Report(groups.Count+" possible duplicate groups (name and size only; confirm with SHA-256)\r\n"+string.Join("\r\n\r\n",groups.Take(500).Select(g=>string.Join("\r\n",g.Select(e=>e.Path)))));
             }));
         }
+        protected string[] SelectedPaths()=>library==null?new string[0]:library.SelectedItems.Cast<ListViewItem>().Select(x=>((ConsoleBenchCore.Entry)x.Tag).Path).ToArray();
+        private void FillLibrary()
+        {
+            if(library==null)return;
+            string q=filter.Text.Trim();var matches=entries.Where(e=>q.Length==0||(e.Path+" "+e.Format+" "+e.Id+" "+e.Detail).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0).ToList();
+            library.BeginUpdate();try{library.Items.Clear();foreach(var e in matches.Take(5000)){var row=new ListViewItem(Path.GetFileName(e.Path)){Tag=e};row.SubItems.Add(e.Format);row.SubItems.Add(e.Id);row.SubItems.Add(FileSniffer.FormatSize(e.Bytes));row.SubItems.Add(e.Detail);row.SubItems.Add(e.Path);library.Items.Add(row);}}finally{library.EndUpdate();}
+            summary.Text=matches.Count+" matching / "+entries.Count+" total"+(matches.Count>5000?" (first 5,000 shown; refine filter)":"");
+        }
         private void ShowEntries(List<string> warnings)
         {
+            FillLibrary();
             Report(entries.Count+" file(s) — "+entries.Sum(e=>(decimal)e.Bytes).ToString("N0")+" bytes\r\n"+
                 string.Join("\r\n",entries.Take(2000).Select(e=>e.Format+" | "+e.Id+" | "+e.Bytes.ToString("N0")+" bytes | "+e.Detail+" | "+e.Path))+
                 (entries.Count>2000?"\r\nPreview limited to 2,000 files; CSV includes all.":"")+"\r\nWarnings: "+warnings.Count+"\r\n"+string.Join("\r\n",warnings.Take(100)));
@@ -151,18 +192,76 @@ namespace X360GameHack.UI.Pages
         public override string Subtitle=>"PKG header inspection, PARAM.SFO metadata, library inventory and transfer tools.";
         public BenchPs4Page()
         {
-            Inventory(".pkg .sfo"); ResultCard();
+            Tab("Library",Glyph.Library); Inventory(".pkg .sfo");
+            Tab("Files & console",Glyph.Network); DeviceFiles("PS4");
             var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
             Ftp(c); Links(c); Buttons(c,Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))));
+            Tab("PKG tools",Glyph.Package);
             var engine=AddCard("Package engine — beta","Uses a separately installed OrbisPkgTool CLI. Runs batch inspection, strict structural validation or extraction of your own compatible packages. Exit codes and output are shown; PC validation does not prove console compatibility.");
             Buttons(engine,Btn("Batch detailed info",Glyph.Info,()=>ExternalBatch("OrbisPkgTool","Inspect PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"info",p})),
                 Btn("Batch validate",Glyph.Search,()=>ExternalBatch("OrbisPkgTool","Validate PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"validate",p})),
                 Btn("Batch extract",Glyph.Document,()=>ExternalBatch("OrbisPkgTool","Extract PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"extract",p},outputFolder:true)),
                 Btn("Get OrbisPkgTool",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://github.com/pearlxcore/OrbisPkgTool/releases"){UseShellExecute=true})),
                 Btn("Reset engine path",Glyph.Clear,()=>{AppSettings.Current.BenchTools?.Remove("OrbisPkgTool");AppSettings.Save();}));
+            Buttons(engine,Btn("List package contents",Glyph.List,()=>ExternalBatch("OrbisPkgTool","List PS4 package contents","PKG (*.pkg)|*.pkg",p=>new[]{"list",p})),Btn("Verify hashes",Glyph.Check,()=>ExternalBatch("OrbisPkgTool","Verify PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"verify",p})));
+            Tab("Build & convert",Glyph.Disc);
+            var build=AddCard("Build your own backups — experimental","Uses OrbisPkgTool. PC validation is not proof of real-console compatibility. Use compatible dumps from your own games; keep original packages.");
+            Buttons(build,Btn("Build PKG from Image0 folder",Glyph.Package,BuildFromFolder),Btn("Merge base + update",Glyph.Add,Merge),Btn("Repack PKG",Glyph.Refresh,Repack));
+            Tab("Advanced / PC",Glyph.Settings);
             var t=AddCard("Advanced package and emulator tools","Package merging, compatible network installation and shadPS4 management remain available in the external PS4 PKG Tool application.");
             Tool(t,"PS4 PKG Tool","Package management, validation and shadPS4 integration","https://github.com/pearlxcore/PS4PKGTool/releases");
             Tool(t,"shadPS4","PC emulator","https://github.com/shadps4-emu/shadPS4");
+            FinishTabs();
+        }
+        private bool packageBusy;
+        private string NewOutput(string suggested)
+        {
+            var root=PickFolder("Choose destination parent; a new job folder will be created");if(root==null)return null;
+            var job=Path.Combine(root,"PS4-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(job);return Path.Combine(job,suggested);
+        }
+        private async Task<bool> Step(string exe,params string[] args)
+        {
+            string result=await ConsoleBenchCore.Execute(exe,7200000,args);
+            Report((Output.TextLength==0?"":Output.Text+"\r\n\r\n")+result);
+            return result.StartsWith("Exit code: 0"+Environment.NewLine,StringComparison.Ordinal);
+        }
+        private void PackageJob(string title,Func<string,Task> work)
+        {
+            if(packageBusy||Status.IsBusy)return;
+            var exe=ToolPath("OrbisPkgTool");if(exe==null)return;
+            packageBusy=true;Report("");
+            Run(null,title,async()=>{try{await work(exe);}finally{packageBusy=false;}});
+        }
+        private void BuildFromFolder()
+        {
+            if(packageBusy||Status.IsBusy)return;
+            string src=PickFolder("Choose compatible Image0 folder containing sce_sys/param.sfo");
+            if(src==null)return;
+            if(!File.Exists(Path.Combine(src,"sce_sys","param.sfo"))){Dlg.Warn("Build","Missing sce_sys/param.sfo. Select the prepared Image0 folder.");return;}
+            var output=NewOutput("game.pkg");if(output==null)return;
+            if(Path.GetFullPath(output).StartsWith(Path.GetFullPath(src).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)){Dlg.Warn("Build","Choose a destination outside the source folder.");return;}
+            PackageJob("Building PS4 package",async exe=>{
+                string gp4=Path.Combine(Path.GetDirectoryName(output),"project.gp4");
+                if(await Step(exe,"gp4gen",src,"--out",gp4)&&File.Exists(gp4))
+                    await Step(exe,"build",gp4,src,"--out",output,"--workers","0","--validate");
+                Report(Output.Text+"\r\n"+(File.Exists(output)?"Output exists; check validator and test on your console: ":"No output produced: ")+output);
+            });
+        }
+        private void Merge()
+        {
+            if(packageBusy||Status.IsBusy)return;
+            string b=PickFile("Choose base game package","PKG (*.pkg)|*.pkg");if(b==null)return;
+            string u=PickFile("Choose matching update package","PKG (*.pkg)|*.pkg");if(u==null)return;
+            if(string.Equals(b,u,StringComparison.OrdinalIgnoreCase)){Dlg.Warn("Merge","Choose two different packages.");return;}
+            var output=NewOutput("merged.pkg");if(output==null)return;
+            PackageJob("Merging PS4 packages",async exe=>{await Step(exe,"merge",b,u,"--out",output,"--workers","0","--validate");Report(Output.Text+"\r\nOutput: "+output);});
+        }
+        private void Repack()
+        {
+            if(packageBusy||Status.IsBusy)return;
+            string src=PickFile("Choose original package","PKG (*.pkg)|*.pkg");if(src==null)return;
+            var output=NewOutput("rebuilt.pkg");if(output==null)return;
+            PackageJob("Repacking PS4 package",async exe=>{await Step(exe,"repack",src,"--out",output,"--validate");Report(Output.Text+"\r\nOutput: "+output);});
         }
     }
     public sealed class BenchPs3Page : BenchInventoryPage
@@ -194,10 +293,13 @@ namespace X360GameHack.UI.Pages
     {
         public override string Title=>"Wii / Wii U / GameCube";
         public override string Subtitle=>"Disc inventory, emulator management and transfers.";
-        public BenchWiiPage(){Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo");ResultCard();
+        public BenchWiiPage(){Tab("Library",Glyph.Library);Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo .app .h3 .tik .tmd");
+            Tab("Wii U",Glyph.Game);
             var wu=AddCard("Wii U quick start","For your own Wii U: game and save backups are made on the console. FTP requires a compatible server.");
             Note(wu,"Aroma: Dumpling for game dumps, SaveMii for save backups, FTPiiU for network access. Keep console-side homebrew separate from PC programs. Cemu is for PC play, not Wii U installation. Do not format Wii U USB storage in Windows.");
             Buttons(wu,Btn("Game backup guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Backups"){UseShellExecute=true})),Btn("Save backup guide",Glyph.Save,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Save_Backups"){UseShellExecute=true})));
+            Buttons(wu,Btn("Inspect Wii U game folder",Glyph.Info,()=>{var dir=PickFolder("Choose a Wii U dump or WUP folder");if(dir!=null)Run(null,"Inspecting Wii U folder",async()=>Report(await Task.Run(()=>BenchFolderTools.WiiUReport(dir))));}));
+            Tab("Wii / GameCube",Glyph.Disc);
             var native=AddCard("Prepare Wii U / Wii / GameCube storage","Choose a console-ready format rather than emulator-only RVZ. Original files are preserved. No formatting or installation to console NAND.");
             Note(native,"Wii U: keep installable WUP folders separate from Cemu dumps. Wii: USB Loader GX/WiiFlow in vWii uses WBFS files, often split for FAT32. GameCube: Nintendont reads ISO files in games/Title [ID]/game.iso, with disc2.iso for a second disc.");
             Buttons(native,Btn("Prepare GameCube ISO(s)",Glyph.Disc,()=>PrepareNintendo(false)),Btn("Convert Wii ISO to WBFS",Glyph.Disc,()=>PrepareNintendo(true)),
@@ -205,11 +307,13 @@ namespace X360GameHack.UI.Pages
                 Btn("Wiimms ISO Tools",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://wit.wiimm.de/"){UseShellExecute=true})),Btn("Nintendont guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wiki.hacks.guide/wiki/Wii:Nintendont"){UseShellExecute=true})),
                 Btn("vWii loader guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wii.hacks.guide/wii-loaders.html"){UseShellExecute=true})));
             Note(native,"Use a PC-readable FAT32 SD/USB drive or stage to a PC folder first. Wii U-formatted USB storage is not a vWii drive. Do not let Windows format it.");
+            Tab("Compression",Glyph.Package);
             var rvz=AddCard("Wii / GameCube conversions — beta","Requires DolphinTool.exe, not the Dolphin GUI. RVZ is intended for emulator use. No scrubbing or deletion of source data.");
             Buttons(rvz,Btn("ISO to RVZ",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert ISO to RVZ","ISO (*.iso)|*.iso",p=>new[]{"convert","-i",p,"-f","rvz","-b","131072","-c","zstd","-l","5"},".rvz")),
                 Btn("RVZ to ISO",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert RVZ to ISO","RVZ (*.rvz)|*.rvz",p=>new[]{"convert","-i",p,"-f","iso"},".iso")),
                 Btn("Verify disc images",Glyph.Search,()=>ExternalBatch("DolphinTool","Verify disc images","Images (*.iso;*.rvz;*.gcz;*.wbfs)|*.iso;*.rvz;*.gcz;*.wbfs",p=>new[]{"verify","-i",p})));
-            var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");Ftp(c);Links(c);}
+            var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");
+            Tab("Files & console",Glyph.Network);DeviceFiles("Wii U");FinishTabs();}
         private bool preparing;
         private void PrepareNintendo(bool wii)
         {
@@ -245,11 +349,16 @@ namespace X360GameHack.UI.Pages
     {
         public override string Title=>"TrimUI Brick / Brick Hammer";
         public override string Subtitle=>"ROM inventory for SD cards, Trimui and other handhelds.";
-        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();
+        public BenchRetroPage(){Tab("Library",Glyph.Library);Inventory(ConsoleBenchCore.AllFormats);
+            Tab("SD & backups",Glyph.Save);
             var brick=AddCard("Two Brick Hammers","Scan each SD card separately and export an inventory. Firmware layouts vary; choose the source and destination manually.");
             Note(brick,"Back up ROMs, saves, BIOS and settings before firmware changes. Never assume save states are compatible across cores or firmware versions. Automatic save synchronization is not implemented.");
             Buttons(brick,Btn("Back up a selected folder",Glyph.Save,()=>{var src=PickFolder("Select the ROM, save or settings folder on your Brick SD card");if(src==null)return;var dst=PickFolder("Select PC backup parent folder");if(dst==null)return;Run(null,"Backing up folder",async()=>Report(await Task.Run(()=>BenchRequirements.BackupFolder(src,dst))));}),Btn("NextUI documentation",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://nextui.loveretro.games/docs/"){UseShellExecute=true})));
-            var c=AddCard("External tools");Buttons(c,Btn("CHD conversion and verification",Glyph.Disc,()=>Go(typeof(BenchPs2Page))));Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
+            Buttons(brick,Btn("Compare two ROM folders",Glyph.Search,()=>CompareFolders(false)),Btn("Copy missing ROMs (no overwrite)",Glyph.Copy,()=>CompareFolders(true)));
+            Tab("Conversion",Glyph.Disc);
+            var c=AddCard("External tools");Buttons(c,Btn("CHD conversion and verification",Glyph.Disc,()=>Go(typeof(BenchPs2Page))));Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");
+            Tab("Files & console",Glyph.Network);DeviceFiles("TrimUI Brick Hammer");FinishTabs();}
+        private void CompareFolders(bool copy){if(Status.IsBusy)return;var a=PickFolder("Source ROM folder");if(a==null)return;var b=PickFolder("Other Brick ROM folder / destination");if(b==null)return;if(copy&&!Dlg.Confirm("Copy missing ROMs","Copy only files that do not exist at the same relative path? Existing files are untouched.","Copy"))return;Run(null,"Comparing folders",async()=>Report(await Task.Run(()=>BenchFolderTools.Compare(a,b,copy))));}
     }
     public sealed class BenchXboxPage : BenchInventoryPage
     {
@@ -265,21 +374,26 @@ namespace X360GameHack.UI.Pages
         private bool busy;
         public BenchAndroidPage()
         {
+            Tab("Device & health",Glyph.Console);
             var c=AddCard("ADB device tools","Install official platform-tools, enable debugging, authorize this PC and enter the exact device serial. No root required.");
             c.Add(serial);
             Buttons(c,Btn("List devices",Glyph.Usb,()=>Adb(false,10000,"devices","-l")),Btn("Device info",Glyph.Info,()=>Adb(true,15000,"shell","getprop")),
                 Btn("Battery",Glyph.Info,()=>Adb(true,15000,"shell","dumpsys","battery")),Btn("Thermal sensors",Glyph.Info,()=>Adb(true,20000,"shell","dumpsys","thermalservice")),Btn("Storage",Glyph.Hdd,()=>Adb(true,15000,"shell","df","-h")),
                 Btn("Installed apps",Glyph.Package,()=>Adb(true,15000,"shell","pm","list","packages","-3")),Btn("Recent logcat",Glyph.Bug,()=>Adb(true,20000,"logcat","-d","-t","500")));
+            Buttons(c,Btn("Connect wireless ADB",Glyph.Network,()=>Wireless(false)),Btn("Pair wireless ADB",Glyph.Link,()=>Wireless(true)));
+            Tab("Apps & backups",Glyph.Package); c=AddCard("APK and shared storage","Device serial selected on Device & health tab applies here.");
             Buttons(c,Btn("Install APK",Glyph.Package,()=>{var p=PickFile("Select APK you trust","APK (*.apk)|*.apk");if(p!=null&&Dlg.Confirm("Install APK","Install "+Path.GetFileName(p)+" on the selected Android device?","Install"))Adb(true,300000,"install",p);}),
                 Btn("Back up shared ROM folder",Glyph.Save,()=> {var remote=Dlg.Input("Android ROM folder","Enter the absolute shared-storage directory on your device, e.g. /sdcard/ROMs","/sdcard/ROMs"); if(string.IsNullOrWhiteSpace(remote))return; if(!remote.StartsWith("/sdcard/",StringComparison.Ordinal)&&!remote.StartsWith("/storage/",StringComparison.Ordinal)){Dlg.Warn("Backup","Only shared storage paths are supported.");return;} var p=PickFolder("Choose local backup destination");if(p!=null){var dest=Path.Combine(p,"Android-backup-"+Guid.NewGuid().ToString("N"));Adb(true,1800000,"pull",remote,dest);} }),
                 Btn("ADB download",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://developer.android.com/tools/releases/platform-tools"){UseShellExecute=true})),
                 Btn("Reset ADB path",Glyph.Clear,()=>{AppSettings.Current.BenchTools?.Remove("ADB");AppSettings.Save();}));
             Note(c,"Logcat and device reports may contain private information. App-private saves are not accessible on most stock Android devices.");
-            Inventory(".apk .apks "+ConsoleBenchCore.AllFormats);ResultCard();
+            Tab("Library",Glyph.Library);Inventory(".apk .apks "+ConsoleBenchCore.AllFormats);
+            Tab("Files & console",Glyph.Network);DeviceFiles("Retroid / Android");
             var t=AddCard("Screen and emulator tools");Tool(t,"scrcpy","Mirror/control an authorized Android device","https://github.com/Genymobile/scrcpy");
             Buttons(t,Btn("Mirror selected device",Glyph.Play,()=>{string s=serial.Text.Trim();if(!Regex.IsMatch(s,@"^[A-Za-z0-9_.:\-\[\]]+$")){Dlg.Warn("scrcpy","Enter a device serial.");return;}var exe=ToolPath("scrcpy");if(exe!=null)Process.Start(new ProcessStartInfo(exe,"-s "+ConsoleBenchCore.Quote(s)){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)});}));
-            Buttons(t,Btn("Device health dashboard",Glyph.Info,()=>Go(typeof(BenchHealthPage)))); Links(t);
+            Buttons(t,Btn("Device health dashboard",Glyph.Info,()=>Go(typeof(BenchHealthPage)))); Links(t);FinishTabs();
         }
+        private void Wireless(bool pair){var endpoint=Dlg.Input(pair?"Wireless pairing":"Wireless connection","Enter the IP:port displayed by Android wireless debugging (pairing and connection ports differ).","");if(endpoint==null||!Regex.IsMatch(endpoint,@"^[0-9.]+:[0-9]{1,5}$"))return;if(pair){var code=Dlg.Input("Pairing code","Enter the six-digit code shown on the device.","");if(code!=null&&Regex.IsMatch(code,@"^\d{6}$"))Adb(false,20000,"pair",endpoint,code);}else Adb(false,20000,"connect",endpoint);}
         private void Adb(bool target,int timeout,params string[] args)
         {
             if(busy)return;
