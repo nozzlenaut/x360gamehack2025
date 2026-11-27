@@ -73,19 +73,17 @@ namespace X360GameHack.UI.Pages
             var general = AddSection("General", Glyph.Settings);
             var cols = AddColumns(2, 400, general);
             var startup = AddCard("Startup", null, Glyph.Play, cols);
-            Toggle(startup, "Check for updates at startup", s.CheckForUpdates, v => s.CheckForUpdates = v);
-            Toggle(startup, "Ask me to install new versions", s.AutoUpdate, v => s.AutoUpdate = v,
-                   "On: when a new version is released, X360GameHack asks first, shows the download's SHA-256 and every file it adds or replaces, and installs only when you say so. Off: only the title bar says a new version is out.");
+            Note(startup, "ConsoleBench development builds: upstream automatic updates and launch counting are disabled.");
             Toggle(startup, "Show the \"faster ways to copy games\" tip again", !s.HddCopyTipShown, v => s.HddCopyTipShown = !v);
             Toggle(startup, "Open on the page I used last", s.StartOnLastPage, v => s.StartOnLastPage = v);
             Toggle(startup, "Show the activity log at startup", s.LogDrawerOpen, v => s.LogDrawerOpen = v);
             XButton checkNow = null;
-            checkNow = Btn("Check for updates now", Glyph.Refresh, async () =>
+            checkNow = Btn("About ConsoleBench updates", Glyph.Refresh, async () =>
             {
                 checkNow.Enabled = false;
                 try { await MainForm.Instance.CheckForUpdatesAsync(true); }
                 finally { if (!checkNow.IsDisposed) checkNow.Enabled = true; }
-            }, tip: "Asks the update server now. A version you skipped is offered again here.");
+            }, tip: "Explains how to obtain ConsoleBench development builds.");
             Buttons(startup, checkNow);
 
             var working = AddCard("Working with files", null, Glyph.Document, cols);

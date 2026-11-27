@@ -1,3 +1,7 @@
+# ConsoleBench development preview
+
+See [CONSOLEBENCH.md](CONSOLEBENCH.md) for the new cross-console workspaces, build instructions and limitations. The original X360GameHack documentation follows.
+
 X360GameHack 2025-2026
 
 Version 4.0.0 is out - the biggest update yet. Stay tuned here, more coming soon:

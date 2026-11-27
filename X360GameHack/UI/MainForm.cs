@@ -64,7 +64,7 @@ namespace X360GameHack.UI
             Dlg.Owner = this;
             XeniaHost.BeforeStart = XeniaSignIn.Ask;          // a game in Xenia starts with a signed-in profile
             AutoScaleMode = AutoScaleMode.None;
-            Text = "X360GameHack 2026  " + Pastebin.Version + _titleSuffix;
+            Text = "ConsoleBench | Development preview";
             BackColor = Theme.Window;
             ForeColor = Theme.Text;
             Font = Theme.Body;
@@ -162,7 +162,7 @@ namespace X360GameHack.UI
                 var t = typeof(MainForm).Assembly.GetType("X360GameHack.UI.Pages." + s.LastPage, false);
                 if (t != null && typeof(PageBase).IsAssignableFrom(t) && !t.IsAbstract) return t;
             }
-            return typeof(HomePage);
+            return typeof(BenchDashboardPage);
         }
 
         /// <summary>Everything a rebuilt window needs to look the same.</summary>
@@ -219,8 +219,8 @@ namespace X360GameHack.UI
                 {
                     AppLogo.Draw(g, badge, AppLogo.TileTop, AppLogo.TileBottom, Theme.AccentHover, Theme.Accent, Color.White);     // our own mark, ring in the theme's accent
                 }
-                TextRenderer.DrawText(g, "X360GameHack", Theme.Brand, new Point(Theme.S(50), Theme.S(6)), Theme.Text);
-                TextRenderer.DrawText(g, "2026  " + Pastebin.Version, Theme.Small, new Point(Theme.S(51), Theme.S(29)), Theme.TextDim);
+                TextRenderer.DrawText(g, "ConsoleBench", Theme.Brand, new Point(Theme.S(50), Theme.S(6)), Theme.Text);
+                TextRenderer.DrawText(g, "Development preview", Theme.Small, new Point(Theme.S(51), Theme.S(29)), Theme.TextDim);
             };
             stack.Add(brand);
 
@@ -244,8 +244,23 @@ namespace X360GameHack.UI
                 stack.Add(n);
             }
 
-            Item("Home", Glyph.Home, typeof(HomePage));
-            Section("GAMES");
+            Item("Dashboard", Glyph.Home, typeof(BenchDashboardPage));
+            Item("Game library", Glyph.Library, typeof(BenchLibraryPage));
+            Item("Troubleshooting", Glyph.Bug, typeof(BenchDiagnosticsPage));
+            Section("MICROSOFT");
+            Item("Xbox 360 / OG dashboard", Glyph.Game, typeof(HomePage));
+            Item("Xbox One / Series", Glyph.Console, typeof(BenchXboxPage));
+            Section("SONY");
+            Item("PlayStation 4", Glyph.Game, typeof(BenchPs4Page));
+            Item("PlayStation 3", Glyph.Game, typeof(BenchPs3Page));
+            Item("PlayStation 2 / PSP", Glyph.Disc, typeof(BenchPs2Page));
+            Section("NINTENDO");
+            Item("Switch / Switch Lite", Glyph.Game, typeof(BenchSwitchPage));
+            Item("Wii / Wii U / GameCube", Glyph.Disc, typeof(BenchWiiPage));
+            Section("HANDHELDS");
+            Item("Android", Glyph.Usb, typeof(BenchAndroidPage));
+            Item("Retro handhelds", Glyph.Game, typeof(BenchRetroPage));
+            Section("XBOX 360 / ORIGINAL XBOX");
             Item("XEX Tool", Glyph.Code, typeof(XexPage));
             Item("XEX Disassembler", Glyph.Edit, typeof(XexHackerPage));
             Item("Title Updates", Glyph.Download, typeof(TitleUpdatePage));
@@ -736,50 +751,10 @@ namespace X360GameHack.UI
         /// newer version signed with X360GameHack's update key is out, asks in the update window. Nothing is downloaded or
         /// installed without the user's yes.
         /// </summary>
-        public async System.Threading.Tasks.Task CheckForUpdatesAsync(bool byHand)
+        public System.Threading.Tasks.Task CheckForUpdatesAsync(bool byHand)
         {
-            var s = AppSettings.Current;
-            // both from the program's own Cloudflare address: the signed update notice (the released version) and the open counter
-            var checkTask = AppUpdater.CheckAsync(System.Threading.CancellationToken.None);
-            var opensTask = byHand ? System.Threading.Tasks.Task.FromResult<long?>(null) : AppUpdater.CountOpenAsync(System.Threading.CancellationToken.None);
-            var check = await checkTask;
-            long? opens = await opensTask;
-            if (IsDisposed) return;
-            var info = check.State == UpdateCheckState.Ok ? Pastebin.Evaluate(check.Manifest.Version, Pastebin.Version) : new UpdateInfo();
-            // how often the program has been opened: the fresh number, else the one seen last time
-            if (opens.HasValue) info.Opens = opens.Value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
-            if (info.Opens.Length > 0 && info.Opens != s.LastOpens) { s.LastOpens = info.Opens; AppSettings.Save(); }
-            if (_titleSuffix.Length > 0 && Text.EndsWith(_titleSuffix, StringComparison.Ordinal)) Text = Text.Substring(0, Text.Length - _titleSuffix.Length);
-            _titleSuffix = TitleSuffix(info, s.LastOpens, check);
-            Text += _titleSuffix;
-            if (check.State != UpdateCheckState.Ok)
-            {
-                if (check.State == UpdateCheckState.NotTrusted) Log.Warn(check.Explain); else Log.Info(check.Explain);
-                if (byHand) Dlg.Info("Check for updates", check.Explain);
-                return;
-            }
-            var m = check.Manifest;
-            if (info.State != VersionState.Outdated)
-            {
-                string same = info.State == VersionState.Latest
-                    ? "You have the latest version (" + Pastebin.Version + ")."
-                    : "This is a preview version: " + Pastebin.Version + " is newer than the released " + info.Latest + ".";
-                if (info.State == VersionState.Preview || byHand) Log.Info(same);
-                if (byHand) Dlg.Info("Check for updates", same);
-                return;
-            }
-            Log.Warn("X360GameHack " + m.Version + " is out (this copy is " + Pastebin.Version + "). It is also on " + Pastebin.ReleasesUrl);
-            if (!byHand)
-            {
-                if (!s.AutoUpdate) { Log.Info("Asking to install new versions is off (Settings > General)."); return; }
-                if (string.Equals(s.SkippedUpdateVersion, m.Version, StringComparison.OrdinalIgnoreCase)) { Log.Info("You chose to skip " + m.Version + " - Settings > Check for updates now still offers it."); return; }
-                if (AppUpdater.LastApplied == m.Version)
-                {
-                    Log.Warn("X360GameHack " + m.Version + " was installed already, but this copy still says " + Pastebin.Version + " - not offering it again by itself. Get it from " + Pastebin.ReleasesUrl);
-                    return;
-                }
-            }
-            if (UpdateDialog.Offer(this, m)) { await System.Threading.Tasks.Task.Delay(500); Close(); }      // the helper installs it once this program has closed
+            if (byHand) Dlg.Info("ConsoleBench updates", "Development builds are published through this fork's GitHub Actions. Upstream updates and launch counting are disabled in ConsoleBench.");
+            return System.Threading.Tasks.Task.CompletedTask;
         }
 
         /// <summary>What follows the name and version in the title bar: how this copy compares with the released one, and how often the program has been opened.</summary>

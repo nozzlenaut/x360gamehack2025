@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using X360GameHack.Core.Services;
+
+namespace X360GameHack.UI.Pages
+{
+    public abstract class BenchPage : PageBase
+    {
+        public override string PageGlyph => Glyph.Game;
+        protected TextBox Output;
+        protected Card ResultCard(string title = "Results")
+        {
+            var c = AddCard(title, "Local output; nothing is uploaded.");
+            Output = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Height = Theme.S(280), BackColor = Theme.Window, ForeColor = Theme.Text, Font = Theme.Mono };
+            c.Add(Output);
+            Buttons(c, Btn("Copy output", Glyph.Copy, () => { if (Output.TextLength > 0) Clipboard.SetText(Output.Text); }),
+                Btn("Save output", Glyph.Save, () => { var p = PickSave("Save local report", "consolebench-report.txt", "Text (*.txt)|*.txt"); if (p != null) File.WriteAllText(p, Output.Text); }));
+            return c;
+        }
+        protected void Report(string s) { if (!IsDisposed && Output != null && !Output.IsDisposed) Output.Text = s; }
+        protected static void Go(Type t) => MainForm.Instance.Navigate(t);
+        protected string ToolPath(string name)
+        {
+            var map = AppSettings.Current.BenchTools;
+            if (map == null) AppSettings.Current.BenchTools = map = new Dictionary<string,string>();
+            if (map.TryGetValue(name, out var p) && File.Exists(p)) return p;
+            p = PickFile("Locate trusted " + name + " executable", "Windows programs (*.exe)|*.exe");
+            if (p == null) return null;
+            map[name] = p; AppSettings.Save(); return p;
+        }
+        protected void Tool(Card card, string name, string detail, string url)
+        {
+            Note(card, name + " — " + detail + " (external; install separately).");
+            Buttons(card, Btn("Launch " + name, Glyph.Play, () => {
+                var p = ToolPath(name); if (p == null) return;
+                Process.Start(new ProcessStartInfo(p) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(p) });
+            }), Btn("Project / download", Glyph.Globe, () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })),
+            Btn("Reset path", Glyph.Clear, () => { AppSettings.Current.BenchTools?.Remove(name); AppSettings.Save(); }));
+        }
+        protected void Ftp(Card c) => Buttons(c, Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
+        protected void Links(Card c) => Buttons(c, Btn("Network / storage diagnostics", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))));
+    }
+    public sealed class BenchDashboardPage : BenchPage
+    {
+        public override string Title => "ConsoleBench";
+        public override string Subtitle => "Development preview — one workshop for your consoles, handhelds and backups.";
+        public BenchDashboardPage()
+        {
+            var c=AddCard("Choose a workspace","Xbox features are retained from X360GameHack. New workspaces are not yet hardware tested.");
+            Buttons(c, Btn("Xbox 360 / OG Xbox", Glyph.Game, () => Go(typeof(HomePage))), Btn("PS4", Glyph.Game, () => Go(typeof(BenchPs4Page))),
+                Btn("PS3", Glyph.Game, () => Go(typeof(BenchPs3Page))), Btn("PS2 / PSP", Glyph.Disc, () => Go(typeof(BenchPs2Page))),
+                Btn("Switch", Glyph.Game, () => Go(typeof(BenchSwitchPage))), Btn("Wii / Wii U", Glyph.Disc, () => Go(typeof(BenchWiiPage))),
+                Btn("Android", Glyph.Usb, () => Go(typeof(BenchAndroidPage))), Btn("Retro handhelds", Glyph.Game, () => Go(typeof(BenchRetroPage))),
+                Btn("Xbox One / Series", Glyph.Console, () => Go(typeof(BenchXboxPage))));
+            var shared=AddCard("Shared tools","Local inventory, checksums, diagnostics and console transfers.");
+            Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
+            Note(shared,"Read-only inspection by default. Third-party apps are user-installed and launched explicitly. No automatic downloads.");
+        }
+    }
+    public abstract class BenchInventoryPage : BenchPage
+    {
+        private List<ConsoleBenchCore.Entry> entries = new List<ConsoleBenchCore.Entry>();
+        protected void Inventory(string formats)
+        {
+            var c = AddCard("Local files", "Read-only inspection and recursive library inventory. No game data is changed.");
+            Buttons(c, Btn("Inspect files", Glyph.Document, () => {
+                var f = PickFiles("Choose game files"); if (f == null) return;
+                Run(null, "Inspecting files", async () => {
+                    var warnings = new List<string>();
+                    var list = await Task.Run(() => { var l=new List<ConsoleBenchCore.Entry>(); foreach(var p in f) try { l.Add(ConsoleBenchCore.Inspect(p)); } catch(Exception e) { warnings.Add(p+": "+e.Message); } return l; });
+                    entries=list; ShowEntries(warnings);
+                });
+            }), Btn("Scan library folder", Glyph.Library, () => {
+                var f=PickFolder("Choose library root"); if(f==null)return;
+                Run(null,"Scanning library",async()=> { var warnings=new List<string>(); entries=await Task.Run(()=>ConsoleBenchCore.Scan(f,formats,warnings)); ShowEntries(warnings); });
+            }), Btn("Export CSV", Glyph.Save, () => {
+                if(entries.Count==0) { Dlg.Info("Export","Scan files first."); return; }
+                var p=PickSave("Export game inventory","consolebench-library.csv","CSV (*.csv)|*.csv"); if(p==null)return;
+                var snapshot=entries.ToArray();
+                Run(null,"Exporting CSV",()=>Task.Run(()=> { using(var w=new StreamWriter(p,false,new UTF8Encoding(true))) { w.WriteLine("Path,Format,Bytes,ID,Details"); foreach(var e in snapshot) w.WriteLine(string.Join(",",ConsoleBenchCore.Csv(e.Path),ConsoleBenchCore.Csv(e.Format),e.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture),ConsoleBenchCore.Csv(e.Id),ConsoleBenchCore.Csv(e.Detail))); } }));
+            }), Btn("Find possible duplicates",Glyph.Search,()=> {
+                var groups=entries.GroupBy(e=>new { Name=Path.GetFileName(e.Path).ToUpperInvariant(),e.Bytes }).Where(g=>g.Count()>1).ToList();
+                Report(groups.Count+" possible duplicate groups (name and size only; confirm with SHA-256)\r\n"+string.Join("\r\n\r\n",groups.Take(500).Select(g=>string.Join("\r\n",g.Select(e=>e.Path)))));
+            }));
+        }
+        private void ShowEntries(List<string> warnings)
+        {
+            Report(entries.Count+" file(s) — "+entries.Sum(e=>(decimal)e.Bytes).ToString("N0")+" bytes\r\n"+
+                string.Join("\r\n",entries.Take(2000).Select(e=>e.Format+" | "+e.Id+" | "+e.Bytes.ToString("N0")+" bytes | "+e.Detail+" | "+e.Path))+
+                (entries.Count>2000?"\r\nPreview limited to 2,000 files; CSV includes all.":"")+"\r\nWarnings: "+warnings.Count+"\r\n"+string.Join("\r\n",warnings.Take(100)));
+        }
+    }
+    public sealed class BenchLibraryPage : BenchInventoryPage
+    {
+        public override string Title=>"Game library";
+        public override string Subtitle=>"Scan multiple formats and export a local spreadsheet-compatible inventory.";
+        public BenchLibraryPage(){ Inventory(ConsoleBenchCore.AllFormats); ResultCard(); }
+    }
+    public sealed class BenchPs4Page : BenchInventoryPage
+    {
+        public override string Title=>"PlayStation 4";
+        public override string Subtitle=>"PKG header inspection, PARAM.SFO metadata, library inventory and transfer tools.";
+        public BenchPs4Page()
+        {
+            Inventory(".pkg .sfo"); ResultCard();
+            var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
+            Ftp(c); Links(c);
+            var t=AddCard("Advanced package and emulator tools","Full package validation, extraction, merging and compatible network installation are provided by the external tool; not implemented natively here.");
+            Tool(t,"PS4 PKG Tool","Package management, validation and shadPS4 integration","https://github.com/pearlxcore/PS4PKGTool/releases");
+            Tool(t,"shadPS4","PC emulator","https://github.com/shadps4-emu/shadPS4");
+        }
+    }
+    public sealed class BenchPs3Page : BenchInventoryPage
+    {
+        public override string Title=>"PlayStation 3";
+        public override string Subtitle=>"Package family and SFO inspection, FTP and emulator tools.";
+        public BenchPs3Page(){Inventory(".pkg .sfo .iso");ResultCard();var c=AddCard("Console and emulator");Ftp(c);Links(c);Tool(c,"RPCS3","Emulator and local game management","https://rpcs3.net/");}
+    }
+    public sealed class BenchPs2Page : BenchInventoryPage
+    {
+        public override string Title=>"PlayStation 2 / PSP";
+        public override string Subtitle=>"Disc library, compression tools and emulator shortcuts.";
+        public BenchPs2Page(){Inventory(".iso .bin .cue .chd .cso .zso .sfo");ResultCard();var c=AddCard("External tools");Tool(c,"PCSX2","PS2 emulator","https://pcsx2.net/");Tool(c,"PPSSPP","PSP emulator","https://www.ppsspp.org/");Tool(c,"OPL Manager","PS2 game library and artwork","https://oplmanager.com/");Links(c);}
+    }
+    public sealed class BenchSwitchPage : BenchInventoryPage
+    {
+        public override string Title=>"Switch / Switch Lite";
+        public override string Subtitle=>"Local backup inventory, homebrew transfer and library tools.";
+        public BenchSwitchPage(){Inventory(".nsp .nsz .xci .xcz .nro");ResultCard();var c=AddCard("Advanced library tools","Filename IDs are not cryptographic validation. Use an appropriate tool for package internals.");Tool(c,"Switch Library Manager","Library, updates, DLC and duplicates","https://github.com/giwty/switch-library-manager");Ftp(c);Links(c);}
+    }
+    public sealed class BenchWiiPage : BenchInventoryPage
+    {
+        public override string Title=>"Wii / Wii U / GameCube";
+        public override string Subtitle=>"Disc inventory, emulator management and transfers.";
+        public BenchWiiPage(){Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo");ResultCard();var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");Ftp(c);Links(c);}
+    }
+    public sealed class BenchRetroPage : BenchInventoryPage
+    {
+        public override string Title=>"Retro handhelds";
+        public override string Subtitle=>"ROM inventory for SD cards, Trimui and other handhelds.";
+        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();var c=AddCard("External tools");Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
+    }
+    public sealed class BenchXboxPage : BenchInventoryPage
+    {
+        public override string Title=>"Xbox One / Series";
+        public override string Subtitle=>"Retail and Dev Mode diagnostics; not a retail game installer.";
+        public BenchXboxPage(){Inventory(".zip .7z .appx .appxbundle .msix .msixbundle");ResultCard();var c=AddCard("Dev Mode","Use the authenticated Device Portal on your own console. Retail game backups are not supported by this workspace.");Buttons(c,Btn("Device Portal documentation",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://learn.microsoft.com/windows/uwp/xbox-apps/device-portal-xbox") {UseShellExecute=true})));Links(c);}
+    }
+    public sealed class BenchAndroidPage : BenchInventoryPage
+    {
+        public override string Title=>"Android";
+        public override string Subtitle=>"ADB over authorized USB or wireless debugging; Retroid and other Android devices.";
+        private readonly XTextBox serial = new XTextBox("ADB serial (from List devices)") {Width=Theme.S(250)};
+        private bool busy;
+        public BenchAndroidPage()
+        {
+            var c=AddCard("ADB device tools","Install official platform-tools, enable debugging, authorize this PC and enter the exact device serial. No root required.");
+            c.Add(serial);
+            Buttons(c,Btn("List devices",Glyph.Usb,()=>Adb(false,10000,"devices","-l")),Btn("Device info",Glyph.Info,()=>Adb(true,15000,"shell","getprop")),
+                Btn("Battery",Glyph.Info,()=>Adb(true,15000,"shell","dumpsys","battery")),Btn("Storage",Glyph.Hdd,()=>Adb(true,15000,"shell","df","-h")),
+                Btn("Installed apps",Glyph.Package,()=>Adb(true,15000,"shell","pm","list","packages","-3")),Btn("Recent logcat",Glyph.Bug,()=>Adb(true,20000,"logcat","-d","-t","500")));
+            Buttons(c,Btn("Install APK",Glyph.Package,()=>{var p=PickFile("Select APK you trust","APK (*.apk)|*.apk");if(p!=null&&Dlg.Confirm("Install APK","Install "+Path.GetFileName(p)+" on the selected Android device?","Install"))Adb(true,300000,"install",p);}),
+                Btn("Back up shared ROM folder",Glyph.Save,()=> {var remote=Dlg.Input("Android ROM folder","Enter the absolute shared-storage directory on your device, e.g. /sdcard/ROMs","/sdcard/ROMs"); if(string.IsNullOrWhiteSpace(remote))return; if(!remote.StartsWith("/sdcard/",StringComparison.Ordinal)&&!remote.StartsWith("/storage/",StringComparison.Ordinal)){Dlg.Warn("Backup","Only shared storage paths are supported.");return;} var p=PickFolder("Choose local backup destination");if(p!=null){var dest=Path.Combine(p,"Android-backup-"+Guid.NewGuid().ToString("N"));Adb(true,1800000,"pull",remote,dest);} }),
+                Btn("ADB download",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://developer.android.com/tools/releases/platform-tools"){UseShellExecute=true})),
+                Btn("Reset ADB path",Glyph.Clear,()=>{AppSettings.Current.BenchTools?.Remove("ADB");AppSettings.Save();}));
+            Note(c,"Logcat and device reports may contain private information. App-private saves are not accessible on most stock Android devices.");
+            Inventory(".apk .apks "+ConsoleBenchCore.AllFormats);ResultCard();
+            var t=AddCard("Screen and emulator tools");Tool(t,"scrcpy","Mirror/control an authorized Android device","https://github.com/Genymobile/scrcpy");Links(t);
+        }
+        private void Adb(bool target,int timeout,params string[] args)
+        {
+            if(busy)return;
+            if(target && !Regex.IsMatch(serial.Text.Trim(),@"^[A-Za-z0-9_.:\-\[\]]+$")){Dlg.Warn("ADB","List devices and enter exactly one authorized serial.");return;}
+            var p=ToolPath("ADB");if(p==null)return;
+            if(target)args=new[]{"-s",serial.Text.Trim()}.Concat(args).ToArray();
+            busy=true;
+            Run(null,"ADB operation",async()=>{try{Report(await ConsoleBenchCore.Execute(p,timeout,args));}finally{busy=false;}});
+        }
+    }
+    public sealed class BenchDiagnosticsPage : BenchPage
+    {
+        public override string Title=>"Troubleshooting";
+        public override string Subtitle=>"Read-only network, storage and file-integrity checks.";
+        private readonly XTextBox host=new XTextBox("Console IP / hostname"){Width=Theme.S(230)};
+        private readonly XTextBox port=new XTextBox("TCP port"){Width=Theme.S(100),Text="21"};
+        public BenchDiagnosticsPage()
+        {
+            var c=AddCard("Network checks","Test a known device, not an entire network. Ping can be blocked even if the console is online.");
+            c.Add(host);c.Add(port);
+            Buttons(c,Btn("Ping",Glyph.Network,()=>{string h=host.Text.Trim();if(h.Length==0)return;Run(null,"Ping",async()=>{using(var p=new Ping()){var r=await p.SendPingAsync(h,3000);Report(r.Status+" | "+r.RoundtripTime+" ms");}});}),
+                Btn("Test TCP port",Glyph.Link,()=>{string h=host.Text.Trim();if(h.Length==0||!int.TryParse(port.Text,out int n)||n<1||n>65535){Dlg.Warn("TCP","Enter a host and port from 1–65535.");return;}Run(null,"TCP connection",async()=>{using(var tcp=new TcpClient()){var task=tcp.ConnectAsync(h,n);if(await Task.WhenAny(task,Task.Delay(4000))!=task){Report("Timed out; check IP, port, service and firewall.");return;}await task;Report("TCP connected to "+h+":"+n+" (not protocol/authentication verified).");}});}));
+            var d=AddCard("Storage and integrity","No formatting, repair, raw writes or firmware operations.");
+            Buttons(d,Btn("List Windows drives",Glyph.Hdd,()=>Run(null,"Enumerating drives",async()=>Report(await Task.Run(()=>string.Join("\r\n",DriveInfo.GetDrives().Select(x=>{try{return x.Name+" | "+x.DriveType+(x.IsReady?" | "+x.DriveFormat+" | "+x.AvailableFreeSpace.ToString("N0")+" bytes free":" | not ready");}catch(Exception e){return x.Name+" | "+e.Message;}})))))),
+                Btn("SHA-256 files",Glyph.Document,()=>{var f=PickFiles("Choose files to hash");if(f==null)return;Run(null,"Hashing files",async()=>Report(await Task.Run(()=>string.Join("\r\n",f.Select(x=>{try{return ConsoleBenchCore.Sha256(x)+"  "+x;}catch(Exception e){return x+": "+e.Message;}})))));}),
+                Btn("Verify SHA-256",Glyph.Info,()=>{var p=PickFile("Choose file");if(p==null)return;var expected=Dlg.Input("Expected SHA-256","Paste the trusted 64-character SHA-256 hash.","");if(expected==null||!Regex.IsMatch(expected.Trim(),@"^[0-9a-fA-F]{64}$"))return;Run(null,"Verifying file",async()=>{string hash=await Task.Run(()=>ConsoleBenchCore.Sha256(p));Report((string.Equals(hash,expected.Trim(),StringComparison.OrdinalIgnoreCase)?"MATCH":"MISMATCH")+"\r\n"+hash+"\r\n"+p);});}));
+            ResultCard();
+            var h=AddCard("Hardware troubleshooting reference");
+            Note(h,"No power: verify wall power and known-good supply; inspect ports and connectors with power disconnected. No video: known-good display/cable, correct input, inspect HDMI port. Disc read failure: try known-good media; do not replace married optical-drive boards blindly. Overheating: check vents/fans and temperature readings; do not disable thermal protection. USB/SD: check free space, supported filesystem and cable; back up before repairs. Network: verify console IP, same LAN, active service and port.");
+        }
+    }
+}

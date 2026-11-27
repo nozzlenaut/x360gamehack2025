@@ -1,0 +1,30 @@
+name: ConsoleBench Windows build
+on:
+  push:
+    branches: [consolebench]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compile existing Windows application
+        shell: pwsh
+        run: |
+          msbuild X360GameHack/X360GameHack.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run ConsoleBench fixture tests
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path X360GameHack/bin/Release/X360GameHack.exe
+          $p = Start-Process $exe -ArgumentList '--bench-selftest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "ConsoleBench fixture failure: $($p.ExitCode)" }
+      - name: Upload compiled app (not installer)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConsoleBench-compiled-preview
+          path: X360GameHack/bin/Release/
+          if-no-files-found: error

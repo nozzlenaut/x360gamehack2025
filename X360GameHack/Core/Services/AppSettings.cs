@@ -82,7 +82,8 @@ namespace X360GameHack.Core.Services
         /// window shows the download's SHA-256 and every file it adds or replaces). Off = only the title bar says so.
         /// Nothing is ever installed without the user's yes.
         /// </summary>
-        public bool AutoUpdate { get; set; } = true;
+        public bool AutoUpdate { get; set; } = false;
+        public Dictionary<string, string> BenchTools { get; set; } = new Dictionary<string, string>();
         /// <summary>A version the user chose "Skip this version" for: not offered again at start-up (Check for updates now still shows it).</summary>
         public string SkippedUpdateVersion { get; set; } = "";
         /// <summary>The "opened N times" count as last read from the public page (shown again when the page cannot be reached).</summary>

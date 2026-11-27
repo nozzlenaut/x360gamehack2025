@@ -16,6 +16,8 @@ namespace X360GameHack
 
             // "X360GameHack.exe cli <command> ...": no window - one JSON answer on standard output (for scripts and AI agents)
             string[] args = Environment.GetCommandLineArgs();
+            if (args.Length > 1 && args[1] == "--bench-selftest")
+                Environment.Exit(ConsoleBenchCore.SelfTest());
             // the update helper (a copy of this program in the user's Updates folder): applies a checked download
             if (args.Length > 1 && args[1] == "--apply-update")
             {

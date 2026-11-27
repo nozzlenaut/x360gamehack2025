@@ -330,6 +330,8 @@
     <Compile Include="UI\Pages\FtpPage.cs" />
     <Compile Include="UI\Pages\HelpPage.cs" />
     <Compile Include="UI\Pages\HomePage.cs" />
+    <Compile Include="UI\Pages\ConsoleBenchPages.cs" />
+    <Compile Include="Core\Services\ConsoleBenchCore.cs" />
     <Compile Include="UI\Pages\IsoPage.cs" />
     <Compile Include="UI\Pages\IsoPage.God.cs" />
     <Compile Include="UI\Pages\NandPage.cs" />
