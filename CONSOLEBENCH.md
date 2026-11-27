@@ -27,3 +27,6 @@ Visual Studio with .NET desktop workload and .NET Framework 4.8.1 targeting pack
 - Existing Xbox code: https://github.com/IcyModz420/X360GameHack2025
 
 Only work on devices and backups you own. Back up before writes; the existing Xbox flash tools remain experimental.
+
+## Requirements and owned devices
+The sidebar prioritizes PS4, Xbox 360, Retroid G2, Wii U and TrimUI Brick Hammer; Switch is lower priority. Requirements installs pinned x64 releases of OrbisPkgTool, PS4 PKG Tool and scrcpy/ADB into a per-user tools folder, verifies archive size and SHA-256, and records executable paths. No programs are executed automatically. Optional engines can be located manually. The new installer and Brick folder backup are not hardware tested. Reinstall creates a separate folder; no previous installation is deleted. A configured path is not proof the external executable works.

@@ -34,6 +34,8 @@ namespace X360GameHack.UI.Pages
             var map = AppSettings.Current.BenchTools;
             if (map == null) AppSettings.Current.BenchTools = map = new Dictionary<string,string>();
             if (map.TryGetValue(name, out var p) && File.Exists(p)) return p;
+            if (BenchRequirements.FindOnPath(name) is string detected) { map[name]=detected; AppSettings.Save(); return detected; }
+            if (BenchRequirements.HasInstaller(name) && Dlg.Confirm("Missing requirement", name+" can be installed from the Requirements page. Open it now?","Open requirements")) { Go(typeof(BenchRequirementsPage)); return null; }
             p = PickFile("Locate trusted " + name + " executable", "Windows programs (*.exe)|*.exe");
             if (p == null) return null;
             map[name] = p; AppSettings.Save(); return p;
@@ -97,7 +99,11 @@ namespace X360GameHack.UI.Pages
                 Btn("Xbox One / Series", Glyph.Console, () => Go(typeof(BenchXboxPage))));
             var shared=AddCard("Shared tools","Local inventory, checksums, diagnostics and console transfers.");
             Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
-            Note(shared,"Read-only inspection by default. Third-party apps are user-installed and launched explicitly. No automatic downloads.");
+            Buttons(shared,Btn("Install / manage requirements",Glyph.Download,()=>Go(typeof(BenchRequirementsPage))));
+            Note(shared,"Read-only inspection by default. Optional tools can be installed from Requirements. Nothing is downloaded until you ask.");
+            var guide=AddCard("What are all these Xbox tools?","Everyday tools first; low-level debugging and flashing are advanced.");
+            Note(guide,"Neighborhood = network file browser and remote game launching. Requires XBDM plugin on Xbox 360. FTP = ordinary file transfers; no XBDM needed. Console = temperatures, system info and power. X360Packages = saves, updates and DLC packages. Peek Poker = live RAM editor for offline experiments; Debugger = inspect and pause code. Flash Dumps = firmware backup inspection; writes are risky.");
+            Buttons(guide,Btn("Neighborhood",Glyph.Network,()=>Go(typeof(NeighborhoodPage))),Btn("Console info",Glyph.Info,()=>Go(typeof(ConsolePage))),Btn("Xbox help",Glyph.Help,()=>Go(typeof(HelpPage))));
         }
     }
     public abstract class BenchInventoryPage : BenchPage
@@ -189,6 +195,9 @@ namespace X360GameHack.UI.Pages
         public override string Title=>"Wii / Wii U / GameCube";
         public override string Subtitle=>"Disc inventory, emulator management and transfers.";
         public BenchWiiPage(){Inventory(".iso .wud .wux .wua .wbfs .rvz .gcz .sfo");ResultCard();
+            var wu=AddCard("Wii U quick start","For your own Wii U: game and save backups are made on the console. FTP requires a compatible server.");
+            Note(wu,"Aroma: Dumpling for game dumps, SaveMii for save backups, FTPiiU for network access. Keep console-side homebrew separate from PC programs. Cemu is for PC play, not Wii U installation. Do not format Wii U USB storage in Windows.");
+            Buttons(wu,Btn("Game backup guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Backups"){UseShellExecute=true})),Btn("Save backup guide",Glyph.Save,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Save_Backups"){UseShellExecute=true})));
             var rvz=AddCard("Wii / GameCube conversions — beta","Requires DolphinTool.exe, not the Dolphin GUI. RVZ is intended for emulator use. No scrubbing or deletion of source data.");
             Buttons(rvz,Btn("ISO to RVZ",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert ISO to RVZ","ISO (*.iso)|*.iso",p=>new[]{"convert","-i",p,"-f","rvz","-b","131072","-c","zstd","-l","5"},".rvz")),
                 Btn("RVZ to ISO",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert RVZ to ISO","RVZ (*.rvz)|*.rvz",p=>new[]{"convert","-i",p,"-f","iso"},".iso")),
@@ -197,9 +206,13 @@ namespace X360GameHack.UI.Pages
     }
     public sealed class BenchRetroPage : BenchInventoryPage
     {
-        public override string Title=>"Retro handhelds";
+        public override string Title=>"TrimUI Brick / Brick Hammer";
         public override string Subtitle=>"ROM inventory for SD cards, Trimui and other handhelds.";
-        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();var c=AddCard("External tools");Buttons(c,Btn("CHD conversion and verification",Glyph.Disc,()=>Go(typeof(BenchPs2Page))));Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
+        public BenchRetroPage(){Inventory(ConsoleBenchCore.AllFormats);ResultCard();
+            var brick=AddCard("Two Brick Hammers","Scan each SD card separately and export an inventory. Firmware layouts vary; choose the source and destination manually.");
+            Note(brick,"Back up ROMs, saves, BIOS and settings before firmware changes. Never assume save states are compatible across cores or firmware versions. Automatic save synchronization is not implemented.");
+            Buttons(brick,Btn("Back up a selected folder",Glyph.Save,()=>{var src=PickFolder("Select the ROM, save or settings folder on your Brick SD card");if(src==null)return;var dst=PickFolder("Select PC backup parent folder");if(dst==null)return;Run(null,"Backing up folder",async()=>Report(await Task.Run(()=>BenchRequirements.BackupFolder(src,dst))));}),Btn("NextUI documentation",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://nextui.loveretro.games/docs/"){UseShellExecute=true})));
+            var c=AddCard("External tools");Buttons(c,Btn("CHD conversion and verification",Glyph.Disc,()=>Go(typeof(BenchPs2Page))));Tool(c,"RetroArch","Emulator frontend","https://www.retroarch.com/");Ftp(c);Links(c);}
     }
     public sealed class BenchXboxPage : BenchInventoryPage
     {

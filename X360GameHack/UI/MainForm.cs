@@ -245,44 +245,42 @@ namespace X360GameHack.UI
             }
 
             Item("Dashboard", Glyph.Home, typeof(BenchDashboardPage));
+            Item("Requirements", Glyph.Download, typeof(BenchRequirementsPage));
             Item("Game library", Glyph.Library, typeof(BenchLibraryPage));
             Item("Troubleshooting", Glyph.Bug, typeof(BenchDiagnosticsPage));
-            Section("MICROSOFT");
-            Item("Xbox 360 / OG dashboard", Glyph.Game, typeof(HomePage));
-            Item("Xbox One / Series", Glyph.Console, typeof(BenchXboxPage));
-            Section("SONY");
+            Section("YOUR DEVICES");
             Item("PlayStation 4", Glyph.Game, typeof(BenchPs4Page));
-            Item("PlayStation 3", Glyph.Game, typeof(BenchPs3Page));
-            Item("PlayStation 2 / PSP", Glyph.Disc, typeof(BenchPs2Page));
-            Section("NINTENDO");
-            Item("Switch / Switch Lite", Glyph.Game, typeof(BenchSwitchPage));
-            Item("Wii / Wii U / GameCube", Glyph.Disc, typeof(BenchWiiPage));
-            Section("HANDHELDS");
-            Item("Android", Glyph.Usb, typeof(BenchAndroidPage));
-            Item("Retro handhelds", Glyph.Game, typeof(BenchRetroPage));
-            Section("XBOX 360 / ORIGINAL XBOX");
-            Item("XEX Tool", Glyph.Code, typeof(XexPage));
-            Item("XEX Disassembler", Glyph.Edit, typeof(XexHackerPage));
-            Item("Title Updates", Glyph.Download, typeof(TitleUpdatePage));
-            Item("X360Packages", Glyph.Package, typeof(PackagePage));
+            Item("Xbox 360 / OG dashboard", Glyph.Game, typeof(HomePage));
+            Item("Android / Retroid G2", Glyph.Usb, typeof(BenchAndroidPage));
+            Item("Wii U / Wii / GameCube", Glyph.Disc, typeof(BenchWiiPage));
+            Item("TrimUI / Retro handhelds", Glyph.Game, typeof(BenchRetroPage));
+            Section("EVERYDAY XBOX TOOLS");
             Item("Xbox ISOs", Glyph.Disc, typeof(IsoPage));
-            Item("Original Xbox (OG)", Glyph.Game, typeof(XbePage));
-            Item("Xenia", Glyph.Play, typeof(XeniaPage));                // games, saves, profiles, patches and setup as tabs
-            Section("SAVES & CONTENT");
-            Item("Saves", Glyph.Save, typeof(SavePage));             // also holds "Create a save" and the GPD viewer as tabs
+            Item("X360Packages", Glyph.Package, typeof(PackagePage));
+            Item("Title Updates", Glyph.Download, typeof(TitleUpdatePage));
+            Item("Saves", Glyph.Save, typeof(SavePage));
             Item("Profiles", Glyph.Profile, typeof(ProfilePage));
             Item("Drive Explorer", Glyph.Hdd, typeof(DriveExplorerPage));
-            Section("CONSOLE");
             Item("Neighborhood", Glyph.Network, typeof(NeighborhoodPage));
             Item("Console", Glyph.Console, typeof(ConsolePage));
-            Item("Peek Poker", Glyph.Memory, typeof(PeekPokePage));
-            Item("Debugger", Glyph.Bug, typeof(DebuggerPage));
             Item("FTP", Glyph.Globe, typeof(FtpPage));
             Item("Console Setup", Glyph.Usb, typeof(SetupPage));
+            Section("ADVANCED XBOX TOOLS");
+            Item("XEX Tool", Glyph.Code, typeof(XexPage));
+            Item("XEX Disassembler", Glyph.Edit, typeof(XexHackerPage));
+            Item("Peek Poker", Glyph.Memory, typeof(PeekPokePage));
+            Item("Debugger", Glyph.Bug, typeof(DebuggerPage));
             Item("Flash Tools", Glyph.Flash, typeof(FlashToolsPage));
             Item("Flash Dumps", Glyph.Hdd, typeof(NandPage));
-            Section("APP");
             Item("Mods", Glyph.Unlock, typeof(ModsPage));
+            Item("Original Xbox (OG)", Glyph.Game, typeof(XbePage));
+            Item("Xenia", Glyph.Play, typeof(XeniaPage));
+            Section("OTHER / LOWER PRIORITY");
+            Item("Switch / Switch Lite", Glyph.Game, typeof(BenchSwitchPage));
+            Item("PlayStation 3", Glyph.Game, typeof(BenchPs3Page));
+            Item("PlayStation 2 / PSP", Glyph.Disc, typeof(BenchPs2Page));
+            Item("Xbox One / Series", Glyph.Console, typeof(BenchXboxPage));
+            Section("APP");
             Item("Q & A", Glyph.Help, typeof(HelpPage));
             Item("Settings", Glyph.Settings, typeof(SettingsPage));
 
