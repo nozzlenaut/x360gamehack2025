@@ -36,12 +36,12 @@ namespace X360GameHack.UI.Pages
                 Buttons(c,Btn("Install / repair bundle",Glyph.Download,()=>InstallPackages(new[]{p})),Btn("Official download",Glyph.Globe,()=>Process.Start(new ProcessStartInfo(p.Url){UseShellExecute=true})));
             }
             var extras=AddCard("Optional tools — not installed automatically","Choose only if you need PC emulation or format conversion. Locate existing executables below; no emulator or firmware is required to manage your consoles.");
-            foreach(var name in new[]{"chdman","DolphinTool","Dolphin","Cemu","RetroArch","shadPS4","Switch Library Manager","RPCS3","PCSX2","PPSSPP","OPL Manager"})
+            foreach(var name in new[]{"wit","chdman","DolphinTool","Dolphin","Cemu","RetroArch","shadPS4","Switch Library Manager","RPCS3","PCSX2","PPSSPP","OPL Manager"})
             {
                 string n=name;labels[n]=Note(extras,n);Buttons(extras,Btn("Locate "+n,Glyph.Document,()=>Locate(n)));
             }
             var help=AddCard("Console-side requirements");
-            Note(help,"Xbox 360: XBDM plugin for Neighborhood, temperatures and Peek Poker; Aurora FTP for ordinary transfers. PS4: supported console-side FTP server for transfers. Android: enable USB or wireless debugging and authorize the PC. Wii U: compatible homebrew for game/save dumps or FTP. Brick Hammer: SD card reader or supported network file server. None of these console-side requirements are installed by the PC setup.");
+            Note(help,"Xbox 360: XBDM plugin for Neighborhood and Peek Poker; JRPC2 for temperatures; Aurora FTP for ordinary transfers. PS4: supported console-side FTP server for transfers. Android: enable USB or wireless debugging and authorize the PC. Wii U: compatible homebrew for game/save dumps or FTP. Brick Hammer: SD card reader or supported network file server. None of these console-side requirements are installed by the PC setup.");
             ResultCard("Install log");RefreshStatus();
         }
         public override void OnActivated()=>RefreshStatus();

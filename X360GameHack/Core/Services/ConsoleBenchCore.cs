@@ -167,6 +167,11 @@ namespace X360GameHack.Core.Services
                 Encoding.ASCII.GetBytes("TITLE\0").CopyTo(b,36); Encoding.ASCII.GetBytes("Test\0").CopyTo(b,48); File.WriteAllBytes(sfo,b);
                 if (ReadSfo(sfo)["TITLE"] != "Test") return 6;
                 b[32]=255; File.WriteAllBytes(sfo,b); try { ReadSfo(sfo); return 7; } catch (InvalidDataException) { }
+                var gc=new byte[0x60];Encoding.ASCII.GetBytes("GALE01").CopyTo(gc,0);gc[0x1c]=0xc2;gc[0x1d]=0x33;gc[0x1e]=0x9f;gc[0x1f]=0x3d;
+                string iso=Path.Combine(dir,"game.iso");File.WriteAllBytes(iso,gc);
+                var nd=NintendoDisc.Read(iso);if(nd.IsWii||nd.Id!="GALE01"||!NintendoDisc.Destination(dir,nd).EndsWith("game.iso"))return 8;
+                gc[6]=1;File.WriteAllBytes(iso,gc);nd=NintendoDisc.Read(iso);if(!NintendoDisc.Destination(dir,nd).EndsWith("disc2.iso"))return 9;
+                NintendoDisc.CopyNew(iso,NintendoDisc.Destination(dir,nd));try{NintendoDisc.CopyNew(iso,NintendoDisc.Destination(dir,nd));return 10;}catch(IOException){}
                 return 0;
             }
             finally { Directory.Delete(dir, true); }

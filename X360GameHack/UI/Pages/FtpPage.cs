@@ -10,7 +10,7 @@ namespace X360GameHack.UI.Pages
     public sealed class FtpPage : PageBase
     {
         public override string Title => "FTP";
-        public override string Subtitle => "Aurora, FSD, XeXMenu, DashLaunch, EvoX / UnleashX, PS3 webMAN and PS4 GoldHEN FTP servers.";
+        public override string Subtitle => "Aurora, FSD, XeXMenu, DashLaunch, EvoX / UnleashX, PS3 webMAN, PS4 GoldHEN, Wii U FTPiiU and other compatible FTP servers.";
         public override string PageGlyph => Glyph.Globe;
 
         private readonly XCombo _profiles = new XCombo { Width = Theme.S(220) };
@@ -38,7 +38,7 @@ namespace X360GameHack.UI.Pages
             row.Add(new XButton("Send game folder", Glyph.Send, BtnKind.Secondary, (s, e) => SendGame()));
             row.Add(new XButton("Help", Glyph.Help, BtnKind.Ghost, (s, e) => Dlg.Info("FTP help",
                 "1. Start the FTP server on the console (Aurora/FSD: Settings > FTP; XeXMenu: it runs automatically; EvoX/UnleashX: enable FTP; PS4: GoldHEN FTP; PS3: webMAN).\n" +
-                "2. Enter the IP shown on the console, port 21, and the login (Aurora: xboxftp / xboxftp unless you changed it; FreeStyle Dash, XeXMenu and original Xbox dashboards usually xbox / xbox).\n" +
+                "2. Enter the IP and port shown on the console (GoldHEN usually 2121; Aurora and Wii U FTPiiU commonly 21), and the actual login. Aurora defaults may be xboxftp / xboxftp; configure the other servers as documented.\n" +
                 "3. Connect, then browse like Explorer. Drag files or whole folders onto the list to upload.\n\n" +
                 "Xbox 360 drives appear as folders such as Hdd1 and Usb0. Extracted games usually go to Hdd1/Games/<Game Name>.")));
             Tip.Set(_profiles, "Saved connection profiles");

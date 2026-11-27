@@ -248,6 +248,7 @@ namespace X360GameHack.UI
             Item("Requirements", Glyph.Download, typeof(BenchRequirementsPage));
             Item("Game library", Glyph.Library, typeof(BenchLibraryPage));
             Item("Troubleshooting", Glyph.Bug, typeof(BenchDiagnosticsPage));
+            Item("Device health", Glyph.Info, typeof(BenchHealthPage));
             Section("YOUR DEVICES");
             Item("PlayStation 4", Glyph.Game, typeof(BenchPs4Page));
             Item("Xbox 360 / OG dashboard", Glyph.Game, typeof(HomePage));

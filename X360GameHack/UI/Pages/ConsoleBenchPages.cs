@@ -98,11 +98,11 @@ namespace X360GameHack.UI.Pages
                 Btn("Android", Glyph.Usb, () => Go(typeof(BenchAndroidPage))), Btn("Retro handhelds", Glyph.Game, () => Go(typeof(BenchRetroPage))),
                 Btn("Xbox One / Series", Glyph.Console, () => Go(typeof(BenchXboxPage))));
             var shared=AddCard("Shared tools","Local inventory, checksums, diagnostics and console transfers.");
-            Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
+            Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
             Buttons(shared,Btn("Install / manage requirements",Glyph.Download,()=>Go(typeof(BenchRequirementsPage))));
             Note(shared,"Read-only inspection by default. Optional tools can be installed from Requirements. Nothing is downloaded until you ask.");
             var guide=AddCard("What are all these Xbox tools?","Everyday tools first; low-level debugging and flashing are advanced.");
-            Note(guide,"Neighborhood = network file browser and remote game launching. Requires XBDM plugin on Xbox 360. FTP = ordinary file transfers; no XBDM needed. Console = temperatures, system info and power. X360Packages = saves, updates and DLC packages. Peek Poker = live RAM editor for offline experiments; Debugger = inspect and pause code. Flash Dumps = firmware backup inspection; writes are risky.");
+            Note(guide,"Neighborhood = network file browser and remote game launching. Requires XBDM plugin on Xbox 360. FTP = ordinary file transfers; no XBDM needed. Console = system info and power; temperatures require JRPC2 in addition to XBDM. X360Packages = saves, updates and DLC packages. Peek Poker = live RAM editor for offline experiments; Debugger = inspect and pause code. Flash Dumps = firmware backup inspection; writes are risky.");
             Buttons(guide,Btn("Neighborhood",Glyph.Network,()=>Go(typeof(NeighborhoodPage))),Btn("Console info",Glyph.Info,()=>Go(typeof(ConsolePage))),Btn("Xbox help",Glyph.Help,()=>Go(typeof(HelpPage))));
         }
     }
@@ -153,7 +153,7 @@ namespace X360GameHack.UI.Pages
         {
             Inventory(".pkg .sfo"); ResultCard();
             var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
-            Ftp(c); Links(c);
+            Ftp(c); Links(c); Buttons(c,Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))));
             var engine=AddCard("Package engine — beta","Uses a separately installed OrbisPkgTool CLI. Runs batch inspection, strict structural validation or extraction of your own compatible packages. Exit codes and output are shown; PC validation does not prove console compatibility.");
             Buttons(engine,Btn("Batch detailed info",Glyph.Info,()=>ExternalBatch("OrbisPkgTool","Inspect PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"info",p})),
                 Btn("Batch validate",Glyph.Search,()=>ExternalBatch("OrbisPkgTool","Validate PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"validate",p})),
@@ -198,11 +198,48 @@ namespace X360GameHack.UI.Pages
             var wu=AddCard("Wii U quick start","For your own Wii U: game and save backups are made on the console. FTP requires a compatible server.");
             Note(wu,"Aroma: Dumpling for game dumps, SaveMii for save backups, FTPiiU for network access. Keep console-side homebrew separate from PC programs. Cemu is for PC play, not Wii U installation. Do not format Wii U USB storage in Windows.");
             Buttons(wu,Btn("Game backup guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Backups"){UseShellExecute=true})),Btn("Save backup guide",Glyph.Save,()=>Process.Start(new ProcessStartInfo("https://consolemods.org/wiki/WiiU:Creating_Game_Save_Backups"){UseShellExecute=true})));
+            var native=AddCard("Prepare Wii U / Wii / GameCube storage","Choose a console-ready format rather than emulator-only RVZ. Original files are preserved. No formatting or installation to console NAND.");
+            Note(native,"Wii U: keep installable WUP folders separate from Cemu dumps. Wii: USB Loader GX/WiiFlow in vWii uses WBFS files, often split for FAT32. GameCube: Nintendont reads ISO files in games/Title [ID]/game.iso, with disc2.iso for a second disc.");
+            Buttons(native,Btn("Prepare GameCube ISO(s)",Glyph.Disc,()=>PrepareNintendo(false)),Btn("Convert Wii ISO to WBFS",Glyph.Disc,()=>PrepareNintendo(true)),
+                Btn("Inspect Wii / GC ISO header",Glyph.Info,()=>{var p=PickFile("Choose an uncompressed Wii or GameCube ISO","ISO (*.iso)|*.iso");if(p!=null)Run(null,"Reading disc header",()=>Task.Run(()=>NintendoDisc.Read(p)).ContinueWith(t=>t.GetAwaiter().GetResult(),TaskScheduler.Default).ContinueWith(t=>Report(t.GetAwaiter().GetResult().ToString()),TaskScheduler.FromCurrentSynchronizationContext()));}),
+                Btn("Wiimms ISO Tools",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://wit.wiimm.de/"){UseShellExecute=true})),Btn("Nintendont guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wiki.hacks.guide/wiki/Wii:Nintendont"){UseShellExecute=true})),
+                Btn("vWii loader guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wii.hacks.guide/wii-loaders.html"){UseShellExecute=true})));
+            Note(native,"Use a PC-readable FAT32 SD/USB drive or stage to a PC folder first. Wii U-formatted USB storage is not a vWii drive. Do not let Windows format it.");
             var rvz=AddCard("Wii / GameCube conversions — beta","Requires DolphinTool.exe, not the Dolphin GUI. RVZ is intended for emulator use. No scrubbing or deletion of source data.");
             Buttons(rvz,Btn("ISO to RVZ",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert ISO to RVZ","ISO (*.iso)|*.iso",p=>new[]{"convert","-i",p,"-f","rvz","-b","131072","-c","zstd","-l","5"},".rvz")),
                 Btn("RVZ to ISO",Glyph.Disc,()=>ExternalBatch("DolphinTool","Convert RVZ to ISO","RVZ (*.rvz)|*.rvz",p=>new[]{"convert","-i",p,"-f","iso"},".iso")),
                 Btn("Verify disc images",Glyph.Search,()=>ExternalBatch("DolphinTool","Verify disc images","Images (*.iso;*.rvz;*.gcz;*.wbfs)|*.iso;*.rvz;*.gcz;*.wbfs",p=>new[]{"verify","-i",p})));
             var c=AddCard("External tools");Tool(c,"Dolphin","Wii / GameCube emulator and image conversion UI","https://dolphin-emu.org/");Tool(c,"Cemu","Wii U emulator and game management","https://cemu.info/");Ftp(c);Links(c);}
+        private bool preparing;
+        private void PrepareNintendo(bool wii)
+        {
+            if(preparing)return;
+            var files=PickFiles("Select original "+(wii?"Wii":"GameCube")+" ISO files","ISO (*.iso)|*.iso");if(files==null||files.Length==0)return;
+            string wit=wii?ToolPath("wit"):null;if(wii&&wit==null)return;
+            var root=PickFolder("Choose staging folder or FAT32 SD/USB root");if(root==null)return;
+            preparing=true;
+            Run(null,"Preparing console-ready images",async()=>{
+                var log=new StringBuilder();
+                try{
+                    foreach(var path in files){
+                        try{
+                            var d=await Task.Run(()=>NintendoDisc.Read(path));
+                            if(d.IsWii!=wii)throw new InvalidDataException("Disc family does not match selected operation.");
+                            var dest=NintendoDisc.Destination(root,d);
+                            if(!wii){await Task.Run(()=>NintendoDisc.CopyNew(path,dest));log.AppendLine("Copied: "+dest);}
+                            else{
+                                if(Directory.Exists(Path.GetDirectoryName(dest)))throw new IOException("Destination game folder already exists; choose a fresh staging root.");
+                                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                                string output=await ConsoleBenchCore.Execute(wit,7200000,"copy","--wbfs","--split","--split-size","4g",path,dest);
+                                log.AppendLine(d.ToString()).AppendLine(output);
+                                if(!File.Exists(dest))log.AppendLine("Expected WBFS output missing; check log. Source unchanged.");
+                            }
+                        }catch(Exception ex){log.AppendLine(path+": "+ex.Message);}
+                        Report(log.ToString());
+                    }
+                }finally{preparing=false;}
+            });
+        }
     }
     public sealed class BenchRetroPage : BenchInventoryPage
     {
@@ -231,7 +268,7 @@ namespace X360GameHack.UI.Pages
             var c=AddCard("ADB device tools","Install official platform-tools, enable debugging, authorize this PC and enter the exact device serial. No root required.");
             c.Add(serial);
             Buttons(c,Btn("List devices",Glyph.Usb,()=>Adb(false,10000,"devices","-l")),Btn("Device info",Glyph.Info,()=>Adb(true,15000,"shell","getprop")),
-                Btn("Battery",Glyph.Info,()=>Adb(true,15000,"shell","dumpsys","battery")),Btn("Storage",Glyph.Hdd,()=>Adb(true,15000,"shell","df","-h")),
+                Btn("Battery",Glyph.Info,()=>Adb(true,15000,"shell","dumpsys","battery")),Btn("Thermal sensors",Glyph.Info,()=>Adb(true,20000,"shell","dumpsys","thermalservice")),Btn("Storage",Glyph.Hdd,()=>Adb(true,15000,"shell","df","-h")),
                 Btn("Installed apps",Glyph.Package,()=>Adb(true,15000,"shell","pm","list","packages","-3")),Btn("Recent logcat",Glyph.Bug,()=>Adb(true,20000,"logcat","-d","-t","500")));
             Buttons(c,Btn("Install APK",Glyph.Package,()=>{var p=PickFile("Select APK you trust","APK (*.apk)|*.apk");if(p!=null&&Dlg.Confirm("Install APK","Install "+Path.GetFileName(p)+" on the selected Android device?","Install"))Adb(true,300000,"install",p);}),
                 Btn("Back up shared ROM folder",Glyph.Save,()=> {var remote=Dlg.Input("Android ROM folder","Enter the absolute shared-storage directory on your device, e.g. /sdcard/ROMs","/sdcard/ROMs"); if(string.IsNullOrWhiteSpace(remote))return; if(!remote.StartsWith("/sdcard/",StringComparison.Ordinal)&&!remote.StartsWith("/storage/",StringComparison.Ordinal)){Dlg.Warn("Backup","Only shared storage paths are supported.");return;} var p=PickFolder("Choose local backup destination");if(p!=null){var dest=Path.Combine(p,"Android-backup-"+Guid.NewGuid().ToString("N"));Adb(true,1800000,"pull",remote,dest);} }),
@@ -241,7 +278,7 @@ namespace X360GameHack.UI.Pages
             Inventory(".apk .apks "+ConsoleBenchCore.AllFormats);ResultCard();
             var t=AddCard("Screen and emulator tools");Tool(t,"scrcpy","Mirror/control an authorized Android device","https://github.com/Genymobile/scrcpy");
             Buttons(t,Btn("Mirror selected device",Glyph.Play,()=>{string s=serial.Text.Trim();if(!Regex.IsMatch(s,@"^[A-Za-z0-9_.:\-\[\]]+$")){Dlg.Warn("scrcpy","Enter a device serial.");return;}var exe=ToolPath("scrcpy");if(exe!=null)Process.Start(new ProcessStartInfo(exe,"-s "+ConsoleBenchCore.Quote(s)){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)});}));
-            Links(t);
+            Buttons(t,Btn("Device health dashboard",Glyph.Info,()=>Go(typeof(BenchHealthPage)))); Links(t);
         }
         private void Adb(bool target,int timeout,params string[] args)
         {
