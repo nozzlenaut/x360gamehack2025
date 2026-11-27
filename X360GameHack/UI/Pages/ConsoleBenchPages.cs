@@ -201,7 +201,7 @@ namespace X360GameHack.UI.Pages
             var native=AddCard("Prepare Wii U / Wii / GameCube storage","Choose a console-ready format rather than emulator-only RVZ. Original files are preserved. No formatting or installation to console NAND.");
             Note(native,"Wii U: keep installable WUP folders separate from Cemu dumps. Wii: USB Loader GX/WiiFlow in vWii uses WBFS files, often split for FAT32. GameCube: Nintendont reads ISO files in games/Title [ID]/game.iso, with disc2.iso for a second disc.");
             Buttons(native,Btn("Prepare GameCube ISO(s)",Glyph.Disc,()=>PrepareNintendo(false)),Btn("Convert Wii ISO to WBFS",Glyph.Disc,()=>PrepareNintendo(true)),
-                Btn("Inspect Wii / GC ISO header",Glyph.Info,()=>{var p=PickFile("Choose an uncompressed Wii or GameCube ISO","ISO (*.iso)|*.iso");if(p!=null)Run(null,"Reading disc header",()=>Task.Run(()=>NintendoDisc.Read(p)).ContinueWith(t=>t.GetAwaiter().GetResult(),TaskScheduler.Default).ContinueWith(t=>Report(t.GetAwaiter().GetResult().ToString()),TaskScheduler.FromCurrentSynchronizationContext()));}),
+                Btn("Inspect Wii / GC ISO header",Glyph.Info,()=>{var p=PickFile("Choose an uncompressed Wii or GameCube ISO","ISO (*.iso)|*.iso");if(p!=null)Run(null,"Reading disc header",async()=>Report((await Task.Run(()=>NintendoDisc.Read(p))).ToString()));}),
                 Btn("Wiimms ISO Tools",Glyph.Globe,()=>Process.Start(new ProcessStartInfo("https://wit.wiimm.de/"){UseShellExecute=true})),Btn("Nintendont guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wiki.hacks.guide/wiki/Wii:Nintendont"){UseShellExecute=true})),
                 Btn("vWii loader guide",Glyph.Help,()=>Process.Start(new ProcessStartInfo("https://wii.hacks.guide/wii-loaders.html"){UseShellExecute=true})));
             Note(native,"Use a PC-readable FAT32 SD/USB drive or stage to a PC folder first. Wii U-formatted USB storage is not a vWii drive. Do not let Windows format it.");
@@ -230,7 +230,7 @@ namespace X360GameHack.UI.Pages
                             else{
                                 if(Directory.Exists(Path.GetDirectoryName(dest)))throw new IOException("Destination game folder already exists; choose a fresh staging root.");
                                 Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                                string output=await ConsoleBenchCore.Execute(wit,7200000,"copy","--wbfs","--split","--split-size","4g",path,dest);
+                                string output=await ConsoleBenchCore.Execute(wit,7200000,"copy","--wbfs","--split","--split-size","4000m",path,dest);
                                 log.AppendLine(d.ToString()).AppendLine(output);
                                 if(!File.Exists(dest))log.AppendLine("Expected WBFS output missing; check log. Source unchanged.");
                             }
