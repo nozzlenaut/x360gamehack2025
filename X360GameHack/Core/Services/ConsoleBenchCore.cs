@@ -172,6 +172,10 @@ namespace X360GameHack.Core.Services
                 var nd=NintendoDisc.Read(iso);if(nd.IsWii||nd.Id!="GALE01"||!NintendoDisc.Destination(dir,nd).EndsWith("game.iso"))return 8;
                 gc[6]=1;File.WriteAllBytes(iso,gc);nd=NintendoDisc.Read(iso);if(!NintendoDisc.Destination(dir,nd).EndsWith("disc2.iso"))return 9;
                 NintendoDisc.CopyNew(iso,NintendoDisc.Destination(dir,nd));try{NintendoDisc.CopyNew(iso,NintendoDisc.Destination(dir,nd));return 10;}catch(IOException){}
+                b=new byte[0x7c];b[0]=0x7f;b[1]=0x43;b[2]=0x4e;b[3]=0x54;Encoding.ASCII.GetBytes(id).CopyTo(b,0x40);b[0x77]=0x1a;File.WriteAllBytes(p,b);
+                if(BenchLibraryServices.Package(p).Category!="Base candidate")return 11;
+                b[0x78]=0x40;File.WriteAllBytes(p,b);if(BenchLibraryServices.Package(p).Category!="Update")return 12;
+                if(!BenchLibraryServices.Recommend("GameCube (Nintendont)","a.rvz").Contains("game.iso"))return 13;
                 return 0;
             }
             finally { Directory.Delete(dir, true); }

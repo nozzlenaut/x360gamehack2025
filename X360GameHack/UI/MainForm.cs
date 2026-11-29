@@ -247,6 +247,9 @@ namespace X360GameHack.UI
             Item("Dashboard", Glyph.Home, typeof(BenchDashboardPage));
             Item("Requirements", Glyph.Download, typeof(BenchRequirementsPage));
             Item("Game library", Glyph.Library, typeof(BenchLibraryPage));
+            Item("Remote libraries", Glyph.Network, typeof(BenchRemoteLibraryPage));
+            Item("Conversion queue", Glyph.List, typeof(BenchQueuePage));
+            Item("Format advisor", Glyph.Disc, typeof(BenchFormatPage));
             Item("Troubleshooting", Glyph.Bug, typeof(BenchDiagnosticsPage));
             Item("Device health", Glyph.Info, typeof(BenchHealthPage));
             Item("Network", Glyph.Network, typeof(BenchNetworkPage));
@@ -780,6 +783,7 @@ namespace X360GameHack.UI
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (BenchQueue.Running && e.CloseReason == CloseReason.UserClosing) { BenchQueue.Pause(); e.Cancel=true; Dlg.Info("Conversion queue","The current job is still running. Queue paused; close ConsoleBench after it finishes."); return; }
             // closing while files go onto an Xbox drive (or Windows copies them off it after a drag) cuts that short - ask first
             if (e.CloseReason == CloseReason.UserClosing && !Rebuilding && (!TestHidden || TestAskOnClose) &&
                 _pages.TryGetValue(typeof(DriveExplorerPage), out var dp) && dp is DriveExplorerPage dx && dx.InUse)

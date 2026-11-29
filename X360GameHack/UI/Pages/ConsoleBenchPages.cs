@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using X360GameHack.Core.Services;
 using X360GameHack.Core.Formats;
+using System.Threading;
 
 namespace X360GameHack.UI.Pages
 {
@@ -50,38 +51,20 @@ namespace X360GameHack.UI.Pages
             }), Btn("Project / download", Glyph.Globe, () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })),
             Btn("Reset path", Glyph.Clear, () => { AppSettings.Current.BenchTools?.Remove(name); AppSettings.Save(); }));
         }
-        private bool externalBusy;
         protected void ExternalBatch(string tool, string title, string filter, Func<string,string[]> arguments, string outputExtension = null, bool outputFolder = false)
         {
-            if(externalBusy){Dlg.Info("Batch","A job is already running on this page.");return;}
-            var inputs=PickFiles(title,filter); if(inputs==null||inputs.Length==0)return;
-            string exe=ToolPath(tool); if(exe==null)return;
+            var inputs=PickFiles(title,filter);if(inputs==null||inputs.Length==0)return;
+            var exe=ToolPath(tool);if(exe==null)return;
             string root=null;
             if(outputExtension!=null||outputFolder){root=PickFolder("Choose destination parent; a new unique batch folder will be created");if(root==null)return;root=Path.Combine(root,"ConsoleBench-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);}
-            externalBusy=true;
-            Run(null,title,async()=>{
-                var report=new StringBuilder();
-                try{
-                    for(int i=0;i<inputs.Length;i++){
-                        string input=inputs[i];
-                        Status.Say(title+" "+(i+1)+"/"+inputs.Length);
-                        try{
-                            var args=arguments(input).ToList();
-                            if(root!=null){
-                                // Each job has its own fresh folder; no replacement of original files or earlier outputs.
-                                string job=Path.Combine(root,(i+1).ToString("D4"));Directory.CreateDirectory(job);
-                                string dest=outputFolder?Path.Combine(job,"extracted"):Path.Combine(job,Path.GetFileNameWithoutExtension(input)+outputExtension);
-                                if(tool=="OrbisPkgTool")args.Add(dest);
-                                else {args.Add("-o");args.Add(dest);}
-                            }
-                            string output=await ConsoleBenchCore.Execute(exe,7200000,args.ToArray());
-                            report.AppendLine(input).AppendLine(output).AppendLine();
-                        }catch(Exception e){report.AppendLine(input).AppendLine("FAILED: "+e.Message);}
-                        Report(report.ToString());
-                    }
-                }finally{externalBusy=false;}
-                if(root!=null)Report(report.AppendLine("Output folder: "+root).ToString());
-            });
+            var jobs=new List<BenchQueue.Job>();
+            for(int i=0;i<inputs.Length;i++){
+                var args=arguments(inputs[i]).ToList();string dest=null;
+                if(root!=null){string dir=Path.Combine(root,(i+1).ToString("D4"));Directory.CreateDirectory(dir);dest=outputFolder?Path.Combine(dir,"extracted"):Path.Combine(dir,Path.GetFileNameWithoutExtension(inputs[i])+outputExtension);
+                    if(tool=="OrbisPkgTool")args.Add(dest);else{args.Add("-o");args.Add(dest);}}
+                jobs.Add(new BenchQueue.Job{Label=title+" — "+Path.GetFileName(inputs[i]),Tool=tool,Steps=new[]{args.ToArray()},Expected=dest});
+            }
+            try{BenchQueue.Add(jobs);Report(jobs.Count+" job(s) added. Start from the conversion queue.");Go(typeof(BenchQueuePage));}catch(Exception e){Dlg.Warn("Queue",e.Message);}
         }
         protected void Tab(string title,string glyph){Into=AddSection(title,glyph);}
         protected void FinishTabs(){Into=null;ResultCard("Operation log");}
@@ -100,6 +83,7 @@ namespace X360GameHack.UI.Pages
                     if(!(picker.SelectedItem is FtpProfile selected)){Dlg.Info("FTP","Add your device in Network, then refresh this list.");return;}
                     Go(typeof(FtpPage));MainForm.Instance.GetPage<FtpPage>().OpenDevice(selected);
                 },BtnKind.Primary));
+            Buttons(card,Btn("Remote game inventory",Glyph.Library,()=>{if(!(picker.SelectedItem is FtpProfile selected)){Dlg.Info("Inventory","Select a saved device.");return;}MainForm.Instance.GetPage<BenchRemoteLibraryPage>().SelectDevice(selected);Go(typeof(BenchRemoteLibraryPage));}));
             Links(card);
         }
         protected void Ftp(Card c) => Buttons(c, Btn("Choose network device", Glyph.Network, () => Go(typeof(BenchNetworkPage))), Btn("Open shared FTP browser", Glyph.Globe, () => Go(typeof(FtpPage))));
@@ -119,7 +103,7 @@ namespace X360GameHack.UI.Pages
                 Btn("Xbox One / Series", Glyph.Console, () => Go(typeof(BenchXboxPage))));
             var shared=AddCard("Shared tools","Local inventory, checksums, diagnostics and console transfers.");
             Buttons(shared, Btn("Game library", Glyph.Library, () => Go(typeof(BenchLibraryPage))), Btn("Troubleshooting", Glyph.Bug, () => Go(typeof(BenchDiagnosticsPage))), Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))), Btn("Network devices", Glyph.Network, () => Go(typeof(BenchNetworkPage))), Btn("FTP", Glyph.Globe, () => Go(typeof(FtpPage))));
-            Buttons(shared,Btn("Install / manage requirements",Glyph.Download,()=>Go(typeof(BenchRequirementsPage))));
+            Buttons(shared,Btn("Install / manage requirements",Glyph.Download,()=>Go(typeof(BenchRequirementsPage))),Btn("Conversion queue",Glyph.List,()=>Go(typeof(BenchQueuePage))),Btn("Remote libraries",Glyph.Library,()=>Go(typeof(BenchRemoteLibraryPage))),Btn("Format advisor",Glyph.Disc,()=>Go(typeof(BenchFormatPage))));
             Note(shared,"Read-only inspection by default. Optional tools can be installed from Requirements. Nothing is downloaded until you ask.");
             var guide=AddCard("What are all these Xbox tools?","Everyday tools first; low-level debugging and flashing are advanced.");
             Note(guide,"Neighborhood = network file browser and remote game launching. Requires XBDM plugin on Xbox 360. FTP = ordinary file transfers; no XBDM needed. Console = system info and power; temperatures require JRPC2 in addition to XBDM. X360Packages = saves, updates and DLC packages. Peek Poker = live RAM editor for offline experiments; Debugger = inspect and pause code. Flash Dumps = firmware backup inspection; writes are risky.");
@@ -164,6 +148,7 @@ namespace X360GameHack.UI.Pages
                 Report(groups.Count+" possible duplicate groups (name and size only; confirm with SHA-256)\r\n"+string.Join("\r\n\r\n",groups.Take(500).Select(g=>string.Join("\r\n",g.Select(e=>e.Path)))));
             }));
         }
+        protected string[] LoadedPaths()=>entries.Select(x=>x.Path).ToArray();
         protected string[] SelectedPaths()=>library==null?new string[0]:library.SelectedItems.Cast<ListViewItem>().Select(x=>((ConsoleBenchCore.Entry)x.Tag).Path).ToArray();
         private void FillLibrary()
         {
@@ -193,6 +178,8 @@ namespace X360GameHack.UI.Pages
         public BenchPs4Page()
         {
             Tab("Library",Glyph.Library); Inventory(".pkg .sfo");
+            var match=AddCard("Base / update / add-on matching","Groups by title ID and checks content ID; never automatically chooses a version or installs a package.");
+            Buttons(match,Btn("Match loaded PKGs",Glyph.Search,()=>{var files=LoadedPaths().Where(x=>x.EndsWith(".pkg",StringComparison.OrdinalIgnoreCase)).ToArray();if(files.Length>0)Run(null,"Matching packages",async()=>Report(await Task.Run(()=>BenchLibraryServices.MatchPackages(files))));}),Btn("Match selected PKG files",Glyph.Package,()=>{var files=PickFiles("Choose packages to match","PKG (*.pkg)|*.pkg");if(files!=null)Run(null,"Matching packages",async()=>Report(await Task.Run(()=>BenchLibraryServices.MatchPackages(files))));}));
             Tab("Files & console",Glyph.Network); DeviceFiles("PS4");
             var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
             Ftp(c); Links(c); Buttons(c,Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))));
