@@ -182,7 +182,7 @@ namespace X360GameHack.UI.Pages
             Buttons(match,Btn("Match loaded PKGs",Glyph.Search,()=>{var files=LoadedPaths().Where(x=>x.EndsWith(".pkg",StringComparison.OrdinalIgnoreCase)).ToArray();if(files.Length>0)Run(null,"Matching packages",async()=>Report(await Task.Run(()=>BenchLibraryServices.MatchPackages(files))));}),Btn("Match selected PKG files",Glyph.Package,()=>{var files=PickFiles("Choose packages to match","PKG (*.pkg)|*.pkg");if(files!=null)Run(null,"Matching packages",async()=>Report(await Task.Run(()=>BenchLibraryServices.MatchPackages(files))));}));
             Tab("Files & console",Glyph.Network); DeviceFiles("PS4");
             var c=AddCard("Console transfers","Enable an FTP server on your compatible console; use its displayed IP and port (often 2121 for GoldHEN).");
-            Ftp(c); Links(c); Buttons(c,Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))));
+            Ftp(c); Links(c); Buttons(c,Btn("Device health",Glyph.Info,()=>Go(typeof(BenchHealthPage))),Btn("Remote PKG installer",Glyph.Send,()=>Go(typeof(BenchPs4RemotePage))));
             Tab("PKG tools",Glyph.Package);
             var engine=AddCard("Package engine — beta","Uses a separately installed OrbisPkgTool CLI. Runs batch inspection, strict structural validation or extraction of your own compatible packages. Exit codes and output are shown; PC validation does not prove console compatibility.");
             Buttons(engine,Btn("Batch detailed info",Glyph.Info,()=>ExternalBatch("OrbisPkgTool","Inspect PS4 packages","PKG (*.pkg)|*.pkg",p=>new[]{"info",p})),
@@ -195,7 +195,7 @@ namespace X360GameHack.UI.Pages
             var build=AddCard("Build your own backups — experimental","Uses OrbisPkgTool. PC validation is not proof of real-console compatibility. Use compatible dumps from your own games; keep original packages.");
             Buttons(build,Btn("Build PKG from Image0 folder",Glyph.Package,BuildFromFolder),Btn("Merge base + update",Glyph.Add,Merge),Btn("Repack PKG",Glyph.Refresh,Repack));
             Tab("Advanced / PC",Glyph.Settings);
-            var t=AddCard("Advanced package and emulator tools","Package merging, compatible network installation and shadPS4 management remain available in the external PS4 PKG Tool application.");
+            var t=AddCard("Advanced package and emulator tools","Optional external package and emulator manager. ConsoleBench also has direct experimental build and remote install actions.");
             Tool(t,"PS4 PKG Tool","Package management, validation and shadPS4 integration","https://github.com/pearlxcore/PS4PKGTool/releases");
             Tool(t,"shadPS4","PC emulator","https://github.com/shadps4-emu/shadPS4");
             FinishTabs();

@@ -334,6 +334,8 @@
     <Compile Include="Core\Services\ConsoleBenchCore.cs" />
     <Compile Include="Core\Services\BenchLibraryServices.cs" />
     <Compile Include="Core\Services\BenchQueue.cs" />
+    <Compile Include="Core\Services\BenchPs4Remote.cs" />
+    <Compile Include="UI\Pages\BenchPs4RemotePage.cs" />
     <Compile Include="UI\Pages\BenchQueuePage.cs" />
     <Compile Include="UI\Pages\BenchRemoteLibraryPage.cs" />
     <Compile Include="Core\Services\BenchFolderTools.cs" />
