@@ -200,55 +200,44 @@ namespace X360GameHack.UI.Pages
             Tool(t,"shadPS4","PC emulator","https://github.com/shadps4-emu/shadPS4");
             FinishTabs();
         }
-        private bool packageBusy;
         private string NewOutput(string suggested)
         {
             var root=PickFolder("Choose destination parent; a new job folder will be created");if(root==null)return null;
             var job=Path.Combine(root,"PS4-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(job);return Path.Combine(job,suggested);
         }
-        private async Task<bool> Step(string exe,params string[] args)
+        private void PackageJob(string title,string output,params string[][] steps)
         {
-            string result=await ConsoleBenchCore.Execute(exe,7200000,args);
-            Report((Output.TextLength==0?"":Output.Text+"\r\n\r\n")+result);
-            return result.StartsWith("Exit code: 0"+Environment.NewLine,StringComparison.Ordinal);
-        }
-        private void PackageJob(string title,Func<string,Task> work)
-        {
-            if(packageBusy||Status.IsBusy)return;
-            var exe=ToolPath("OrbisPkgTool");if(exe==null)return;
-            packageBusy=true;Report("");
-            Run(null,title,async()=>{try{await work(exe);}finally{packageBusy=false;}});
+            if(ToolPath("OrbisPkgTool")==null)return;
+            try{BenchQueue.Add(new[]{new BenchQueue.Job{Label=title,Tool="OrbisPkgTool",Steps=steps,Expected=output}});Report("Added to queue: "+output);Go(typeof(BenchQueuePage));}
+            catch(Exception e){Dlg.Warn("Queue",e.Message);}
         }
         private void BuildFromFolder()
         {
-            if(packageBusy||Status.IsBusy)return;
             string src=PickFolder("Choose compatible Image0 folder containing sce_sys/param.sfo");
             if(src==null)return;
             if(!File.Exists(Path.Combine(src,"sce_sys","param.sfo"))){Dlg.Warn("Build","Missing sce_sys/param.sfo. Select the prepared Image0 folder.");return;}
             var output=NewOutput("game.pkg");if(output==null)return;
             if(Path.GetFullPath(output).StartsWith(Path.GetFullPath(src).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)){Dlg.Warn("Build","Choose a destination outside the source folder.");return;}
-            PackageJob("Building PS4 package",async exe=>{
-                string gp4=Path.Combine(Path.GetDirectoryName(output),"project.gp4");
-                if(await Step(exe,"gp4gen",src,"--out",gp4)&&File.Exists(gp4))
-                    await Step(exe,"build",gp4,src,"--out",output,"--workers","0","--validate");
-                Report(Output.Text+"\r\n"+(File.Exists(output)?"Output exists; check validator and test on your console: ":"No output produced: ")+output);
-            });
+            string gp4=Path.Combine(Path.GetDirectoryName(output),"project.gp4");
+            PackageJob("Build PS4 package — "+Path.GetFileName(src),output,new[]{"gp4gen",src,"--out",gp4},new[]{"build",gp4,src,"--out",output,"--workers","0","--validate"});
         }
         private void Merge()
         {
-            if(packageBusy||Status.IsBusy)return;
             string b=PickFile("Choose base game package","PKG (*.pkg)|*.pkg");if(b==null)return;
             string u=PickFile("Choose matching update package","PKG (*.pkg)|*.pkg");if(u==null)return;
             if(string.Equals(b,u,StringComparison.OrdinalIgnoreCase)){Dlg.Warn("Merge","Choose two different packages.");return;}
+            try{
+                var a=BenchLibraryServices.Package(b);var patch=BenchLibraryServices.Package(u);
+                if(a.Category!="Base candidate"||patch.Category!="Update"||a.ContentId!=patch.ContentId){Dlg.Warn("Merge","Expected a base candidate and patch with identical content IDs. Inspect both packages first.");return;}
+            }catch(Exception e){Dlg.Warn("Merge",e.Message);return;}
             var output=NewOutput("merged.pkg");if(output==null)return;
-            PackageJob("Merging PS4 packages",async exe=>{await Step(exe,"merge",b,u,"--out",output,"--workers","0","--validate");Report(Output.Text+"\r\nOutput: "+output);});
+            PackageJob("Merge PS4 packages — "+Path.GetFileName(b),output,new[]{"merge",b,u,"--out",output,"--workers","0","--validate"});
         }
         private void Repack()
         {
-            if(packageBusy||Status.IsBusy)return;
             string src=PickFile("Choose original package","PKG (*.pkg)|*.pkg");if(src==null)return;
             var output=NewOutput("rebuilt.pkg");if(output==null)return;
-            PackageJob("Repacking PS4 package",async exe=>{await Step(exe,"repack",src,"--out",output,"--validate");Report(Output.Text+"\r\nOutput: "+output);});
+            PackageJob("Repack PS4 package — "+Path.GetFileName(src),output,new[]{"repack",src,"--out",output,"--validate"});
         }
     }
     public sealed class BenchPs3Page : BenchInventoryPage

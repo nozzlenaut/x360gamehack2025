@@ -104,8 +104,9 @@ namespace X360GameHack.Core.Services
             using(var handler=new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false})
             using(var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(25)})
             using(var content=new StringContent(JsonConvert.SerializeObject(body),Encoding.UTF8,"application/json"))
-            using(var response=await client.PostAsync("http://"+remote+":12800/api/"+operation,content))
-            {response.EnsureSuccessStatusCode();var text=await response.Content.ReadAsStringAsync();if(text.Length>65536)throw new InvalidDataException("Oversized API response.");return JObject.Parse(text);}
+            using(var request=new HttpRequestMessage(HttpMethod.Post,"http://"+remote+":12800/api/"+operation){Content=content})
+            using(var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead))
+            {response.EnsureSuccessStatusCode();using(var s=await response.Content.ReadAsStreamAsync()){var b=new byte[65536];int pos=0,n;using(var ct=new CancellationTokenSource(25000)){while(pos<b.Length&&(n=await s.ReadAsync(b,pos,b.Length-pos,ct.Token))>0)pos+=n;}if(pos==b.Length)throw new InvalidDataException("Oversized API response.");return JObject.Parse(Encoding.UTF8.GetString(b,0,pos));}}
         }
         public static async Task<JObject> Sensors(IPAddress remote)
         {

@@ -21,24 +21,30 @@ namespace X360GameHack.UI.Pages
         private readonly List<string> samples=new List<string>();
         private readonly Timer timer=new Timer{Interval=15000};
         private bool reading;
+        private readonly Timer psTimer=new Timer{Interval=15000};
+        private FtpProfile watchedPs;
         private static string History=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConsoleBench","health.csv");
         public BenchHealthPage()
         {
             var x=AddCard("Xbox 360","CPU, GPU, EDRAM and motherboard sensors require XBDM plus JRPC2.xex. Plain XBDM alone cannot read temperatures.");
-            Buttons(x,Btn("Connect Xbox",Glyph.Network,()=>Go(typeof(NeighborhoodPage))),Btn("Read temperatures",Glyph.Info,()=>Xbox(true)),Btn("Start 15-second watch",Glyph.Play,()=>{if(!ConsoleService.IsConnected){Dlg.Info("Xbox","Connect through Neighborhood first.");return;}timer.Start();Xbox(true);}),Btn("Stop watch",Glyph.Cancel,()=>timer.Stop()));
+            Buttons(x,Btn("Connect Xbox",Glyph.Network,()=>Go(typeof(NeighborhoodPage))),Btn("Read temperatures",Glyph.Info,()=>Xbox(true)),Btn("Start 15-second watch",Glyph.Play,()=>{if(!ConsoleService.IsConnected){Dlg.Info("Xbox","Connect through Neighborhood first.");return;}psTimer.Stop();watchedPs=null;timer.Start();Xbox(true);}),Btn("Stop watch",Glyph.Cancel,()=>timer.Stop()));
             timer.Tick+=(s,e)=>{if(!Visible||!ConsoleService.IsConnected){timer.Stop();Report("Watch stopped; Xbox disconnected or page hidden.");}else Xbox(false);};
             var a=AddCard("Retroid G2 / Android","Battery temperature and sensor information depend on Android's exposed thermal service. Device serial must be explicitly selected.");
             a.Add(serial);
             Buttons(a,Btn("List ADB devices",Glyph.Usb,()=>Adb(false)),Btn("Read battery and thermal sensors",Glyph.Info,()=>Adb(true)));
             var ps=AddCard("PS4 sensors (optional WebRTE)","Only use an already-running compatible sensor service. WebRTE documents support up to firmware 13.00; newer versions are unverified. ConsoleBench never sends a payload or modifies fan settings.");
             var psDevices=new XCombo{Width=Theme.S(300)};ps.Add(psDevices);Action refreshPs=()=>{psDevices.Items.Clear();foreach(var p in AppSettings.Current.FtpProfiles.Where(x=>x.ConsoleType=="PS4"))psDevices.Items.Add(p);if(psDevices.Items.Count>0)psDevices.SelectedIndex=0;};refreshPs();
-            Buttons(ps,Btn("Refresh PS4 devices",Glyph.Refresh,refreshPs),Btn("Read sensors",Glyph.Info,()=>{if(reading||!(psDevices.SelectedItem is FtpProfile p)||!IPAddress.TryParse(p.Host,out var ip))return;reading=true;Run(null,"Reading PS4 sensors",async()=>{try{var json=await BenchPs4Remote.Sensors(ip);Report(p.Name+" — "+DateTime.Now.ToString("T")+"\r\n"+json.ToString()+"\r\nRead-only sensor response; values depend on the console service.");}finally{reading=false;}});}));
+            Buttons(ps,Btn("Refresh PS4 devices",Glyph.Refresh,refreshPs),
+                Btn("Read sensors",Glyph.Info,()=>{if(psDevices.SelectedItem is FtpProfile p)ReadPs(p);}),
+                Btn("Start 15-second PS4 watch",Glyph.Play,()=>{if(psDevices.SelectedItem is FtpProfile p){timer.Stop();watchedPs=p;psTimer.Start();ReadPs(p);}}),
+                Btn("Stop PS4 watch",Glyph.Cancel,()=>{psTimer.Stop();watchedPs=null;}));
+            psTimer.Tick+=(s,e)=>{if(!Visible||watchedPs==null){psTimer.Stop();return;}ReadPs(watchedPs);};
             var m=AddCard("Other consoles / handhelds","Wii U and Brick Hammer temperatures are not reliably exposed by the shared FTP protocol. PS4 requires a separate compatible sensor service. Manual readings are labeled as such; no invented live sensor values.");
             Buttons(m,Btn("Log a manual temperature",Glyph.Edit,()=>Manual()),Btn("Connection / storage checks",Glyph.Bug,()=>Go(typeof(BenchDiagnosticsPage))),Btn("FTP",Glyph.Globe,()=>Go(typeof(FtpPage))));
             var h=AddCard("Maintenance history","Saved only on this PC. Use identical workload and ambient conditions to compare readings over time.");
             Buttons(h,Btn("View recent readings",Glyph.Library,()=>{Report(File.Exists(History)?string.Join("\r\n",File.ReadLines(History).Reverse().Take(200).Reverse()):"No readings yet.");}),Btn("Export history CSV",Glyph.Save,()=>{if(!File.Exists(History)){Dlg.Info("History","No readings yet.");return;}var p=PickSave("Export maintenance history","consolebench-health.csv","CSV (*.csv)|*.csv");if(p!=null)File.Copy(History,p,true);}));
             ResultCard();
-            Disposed+=(s,e)=>timer.Dispose();
+            Disposed+=(s,e)=>{timer.Dispose();psTimer.Dispose();};
         }
         private void Record(string device,string sensor,double value,string source)
         {
@@ -58,6 +64,29 @@ namespace X360GameHack.UI.Pages
                 foreach(var v in values)Record("Xbox 360 "+ip,v.Key.ToString(),v.Value,"JRPC2");
                 Report(DateTime.Now.ToString("T")+" — Xbox 360 "+ip+"\r\n"+string.Join("\r\n",values.Select(v=>v.Key+": "+v.Value+" °C"))+"\r\nWatch: "+(timer.Enabled?"on":"off")+"\r\nTemperatures vary with console model and workload.");
             }catch(Exception e){timer.Stop();Report("Xbox sensor read failed; check JRPC2 and connection.\r\n"+e.Message);}
+            finally{reading=false;}
+        }
+        private async void ReadPs(FtpProfile p)
+        {
+            if(reading)return;
+            if(!IPAddress.TryParse(p.Host,out var ip)||!BenchPs4Remote.PrivateIp(ip)){psTimer.Stop();Report("Set a valid private IPv4 address in Network.");return;}
+            reading=true;
+            try{
+                var json=await BenchPs4Remote.Sensors(ip);
+                var values=new List<string>();
+                foreach(var key in new[]{"cpu_temp_c","soc_temp_c"})
+                {
+                    var token=json[key];
+                    if(token!=null&&(token.Type==JTokenType.Float||token.Type==JTokenType.Integer))
+                    {
+                        double v=(double)token;if(double.IsNaN(v)||double.IsInfinity(v)||v<0||v>150)continue;
+                        string sensor=key=="cpu_temp_c"?"CPU":"SoC";
+                        Record(p.Name,sensor,v,"WebRTE");values.Add(sensor+": "+v.ToString("0.0",CultureInfo.InvariantCulture)+" °C");
+                    }
+                }
+                if(values.Count==0){psTimer.Stop();Report("No recognized numeric temperature readings. Watch stopped.\r\n"+json.ToString());return;}
+                Report(p.Name+" — "+DateTime.Now.ToString("T")+"\r\n"+string.Join("\r\n",values)+"\r\nWatch: "+(psTimer.Enabled?"on":"off")+"\r\n"+json.ToString());
+            }catch(Exception e){psTimer.Stop();Report("PS4 sensor read failed; confirm a compatible WebRTE sensor server is running. "+e.Message);}
             finally{reading=false;}
         }
         private void Adb(bool target)
@@ -87,6 +116,6 @@ namespace X360GameHack.UI.Pages
             if(!double.TryParse(temp,NumberStyles.Float,CultureInfo.CurrentCulture,out double v)||double.IsNaN(v)||double.IsInfinity(v)||v< -50||v>150){Dlg.Warn("Temperature","Enter a valid measured value in °C.");return;}
             Record(dev,sensor,v,"Manual");Report("Saved manual reading: "+dev+" — "+sensor+" "+v+" °C.");
         }
-        public override void OnDeactivated()=>timer.Stop();
+        public override void OnDeactivated(){timer.Stop();psTimer.Stop();watchedPs=null;}
     }
 }

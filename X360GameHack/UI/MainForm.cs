@@ -783,7 +783,7 @@ namespace X360GameHack.UI
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!Rebuilding && e.CloseReason == CloseReason.UserClosing && _pages.TryGetValue(typeof(BenchPs4RemotePage),out var rp) && rp is BenchPs4RemotePage remote && remote.Serving) { e.Cancel=true; Dlg.Info("PS4 installer","The package server is active. Finish the PS4 download and stop serving before closing ConsoleBench."); return; }
+            if (e.CloseReason == CloseReason.UserClosing && _pages.TryGetValue(typeof(BenchPs4RemotePage),out var rp) && rp is BenchPs4RemotePage remote && remote.Serving) { e.Cancel=true; Dlg.Info("PS4 installer","The package server is active. Finish the PS4 download and stop serving before closing ConsoleBench."); return; }
             if (BenchQueue.Running && e.CloseReason == CloseReason.UserClosing) { BenchQueue.Pause(); e.Cancel=true; Dlg.Info("Conversion queue","The current job is still running. Queue paused; close ConsoleBench after it finishes."); return; }
             // closing while files go onto an Xbox drive (or Windows copies them off it after a drag) cuts that short - ask first
             if (e.CloseReason == CloseReason.UserClosing && !Rebuilding && (!TestHidden || TestAskOnClose) &&
